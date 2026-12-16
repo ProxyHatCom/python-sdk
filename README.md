@@ -106,7 +106,8 @@ Every API error raises a subclass of `proxyhat.ProxyHatError`:
 | 402 | `PaymentRequiredError` — e.g. reseller balance too low |
 | 403 | `ForbiddenError` — check `e.requires_2fa` |
 | 404 | `NotFoundError` |
-| 409 | `ConflictError` — e.g. reseller plan out of stock |
+| 409 | `ConflictError` — e.g. reseller plan out of stock or an idempotency key reused with different input |
+| 410 | `GoneError` — saved connection expired or revoked |
 | 422 | `ValidationError` — check `e.errors` / `e.code` |
 | 429 | `RateLimitError` — `e.retry_after` in seconds |
 | 5xx | `APIError` |
@@ -275,6 +276,32 @@ print(d.url)
 For sticky sessions, use `ttl="30m"`, `ttl="12h"` or `ttl_seconds` (60–86400).
 The descriptor accepts `filter-high`, `filter-high-speed-fast`, `filter-medium` (default),
 `filter-medium-speed-fast` and `none`.
+
+### Saved connections and proxy tests
+
+Each descriptor includes a `connection_id` and `connection_expires_at`. Reuse the ID with
+`client.proxy_descriptors.create(connection_id=...)` or test it through the gateway.
+Pass the protocol again for SOCKS5. The default is HTTP.
+
+```python
+result = client.proxy_tests.create(
+    connection_id=d.connection_id, protocol=d.protocol,
+    mode="summary", budget={"max_attempts": 1},
+)
+if result.observed:
+    print(result.observed.ip, result.observed.country, result.timing.latency_ms)
+elif result.error:
+    print(result.error.message)
+```
+
+Tests use the sub-user's traffic. Summary mode can reuse a successful result from the last
+10 minutes. To retry the same request, pass the same `idempotency_key` each time. You can also
+pass descriptor fields directly to `proxy_tests.create`. Use `session_mode` for the session
+and `mode` for the test. Read results for 90 days with `client.proxy_tests.get(result.operation_id)`.
+
+`client.connections.list()` returns up to 100 active connections. Use `status="all"` to include
+expired and revoked ones. `client.connections.get(id)` reads one and `client.connections.revoke(id)`
+disables reuse of its ID. Existing proxy URLs keep working.
 
 ### Analytics — `client.analytics`
 

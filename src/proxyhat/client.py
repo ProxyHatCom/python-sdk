@@ -20,6 +20,7 @@ from proxyhat.connection import ConnectionType, ProxyProtocol, SessionMode, buil
 from proxyhat.errors import APIConnectionError
 from proxyhat.resources.analytics import AnalyticsResource
 from proxyhat.resources.auth import AuthResource
+from proxyhat.resources.connections import ConnectionsResource
 from proxyhat.resources.coupons import CouponsResource
 from proxyhat.resources.geo import GeoResource
 from proxyhat.resources.isp_proxies import IspProxiesResource
@@ -31,6 +32,7 @@ from proxyhat.resources.plans import PlansResource
 from proxyhat.resources.profile import ProfileResource
 from proxyhat.resources.proxy_descriptors import ProxyDescriptorsResource
 from proxyhat.resources.proxy_presets import ProxyPresetsResource
+from proxyhat.resources.proxy_tests import ProxyTestsResource
 from proxyhat.resources.reseller import ResellerResource
 from proxyhat.resources.sub_user_groups import SubUserGroupsResource
 from proxyhat.resources.sub_users import SubUsersResource
@@ -74,6 +76,8 @@ class ProxyHat:
         self.analytics = AnalyticsResource(self)
         self.proxy_presets = ProxyPresetsResource(self)
         self.proxy_descriptors = ProxyDescriptorsResource(self)
+        self.connections = ConnectionsResource(self)
+        self.proxy_tests = ProxyTestsResource(self)
         self.profile = ProfileResource(self)
         self.coupons = CouponsResource(self)
         self.plans = PlansResource(self)
