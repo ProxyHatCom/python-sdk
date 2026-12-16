@@ -18,6 +18,7 @@ from proxyhat.errors import (
     BadRequestError,
     ConflictError,
     ForbiddenError,
+    GoneError,
     InvalidResponseError,
     NotFoundError,
     PaymentRequiredError,
@@ -52,6 +53,7 @@ _ERROR_CLASSES: dict[int, type[ProxyHatError]] = {
     403: ForbiddenError,
     404: NotFoundError,
     409: ConflictError,
+    410: GoneError,
     422: ValidationError,
     429: RateLimitError,
 }

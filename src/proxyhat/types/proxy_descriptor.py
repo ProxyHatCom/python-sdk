@@ -21,6 +21,8 @@ class ProxyDescriptor:
     host_socks5: str | None = None
     ttl_effective_seconds: int | None = None
     raw: dict[str, Any] = field(default_factory=dict, repr=False)
+    connection_id: str | None = None
+    connection_expires_at: str | None = None
 
     @classmethod
     def from_dict(cls, data: dict[str, Any]) -> ProxyDescriptor:
@@ -37,5 +39,7 @@ class ProxyDescriptor:
             host_http=data.get("host_http"),
             host_socks5=data.get("host_socks5"),
             ttl_effective_seconds=data.get("ttl_effective_seconds"),
+            connection_id=data.get("connection_id"),
+            connection_expires_at=data.get("connection_expires_at"),
             raw=data,
         )

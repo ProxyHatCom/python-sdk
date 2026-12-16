@@ -7,6 +7,16 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.4.0] - 2026-12-16
+
+### Added
+
+- Proxy descriptors return `connection_id` and `connection_expires_at` and accept a saved `connection_id`.
+- `client.connections.list`, `get` and `revoke` manage saved connections.
+- `client.proxy_tests.create` tests a saved connection or descriptor target with an optional budget
+  and idempotency key. `client.proxy_tests.get` reads the result by operation ID.
+- `GoneError` for HTTP 410 when a saved connection has expired or been revoked.
+
 ## [0.3.0] - 2026-12-16
 
 This release lines the SDK up with the real `api.proxyhat.com/v1`. Several 0.2 methods called paths that do

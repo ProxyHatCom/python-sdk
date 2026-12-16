@@ -91,7 +91,11 @@ class NotFoundError(ProxyHatError):
 
 
 class ConflictError(ProxyHatError):
-    """409 — e.g. ``out_of_stock``, ``not_renewable`` or ``idempotency_conflict`` (reseller)."""
+    """409 — e.g. ``out_of_stock``, ``not_renewable`` or ``idempotency_conflict``."""
+
+
+class GoneError(ProxyHatError):
+    """410 — the saved connection has expired or been revoked."""
 
 
 class ValidationError(ProxyHatError):
