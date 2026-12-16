@@ -107,6 +107,14 @@ def test_pick_first_usable():
     assert pick_sub_user(users).uuid == "c"
 
 
+@pytest.mark.parametrize("username", [None, "", "   "])
+def test_missing_username_is_unusable(username):
+    users = [_sub(proxy_username=username), _sub(uuid="u2")]
+    assert pick_sub_user(users).uuid == "u2"
+    with pytest.raises(ValueError, match="proxy username"):
+        pick_sub_user(users, "u1")
+
+
 def test_limited_with_zero_limit_is_cut_off():
     with pytest.raises(ValueError, match="No usable"):
         pick_sub_user([_sub(is_traffic_limited=True, traffic_limit=0)])

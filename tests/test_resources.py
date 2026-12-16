@@ -16,6 +16,15 @@ def _body(route):
     return json.loads(route.calls.last.request.content)
 
 
+def test_none_traffic_limit_is_only_allowed_on_update(client, mock_api):
+    with pytest.raises(TypeError, match="traffic_limit"):
+        client.sub_users.create(traffic_limit=None, proxy_password="Abc123def")
+    assert not mock_api.calls
+    route = mock_api.put("/sub-users/u1").respond(200, json={"success": True, "payload": {"uuid": "u1"}})
+    client.sub_users.update("u1", traffic_limit=None, name="main")
+    assert _body(route) == {"uuid": "u1", "name": "main"}
+
+
 def test_sub_user_create_sends_bytes(client, mock_api):
     route = mock_api.post("/sub-users").respond(200, json={"success": True, "payload": {"uuid": "u1"}})
     client.sub_users.create(traffic_limit=proxyhat.gb(5), proxy_password="Abc123def", name="scraper")

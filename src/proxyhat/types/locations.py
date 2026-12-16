@@ -1,6 +1,6 @@
 from __future__ import annotations
 
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from typing import Any
 
 
@@ -10,6 +10,7 @@ class Country:
     name: str
     availability: str | None
     connection_type: str
+    raw: dict[str, Any] = field(default_factory=dict, repr=False)
 
     @classmethod
     def from_dict(cls, data: dict[str, Any]) -> Country:
@@ -18,6 +19,7 @@ class Country:
             name=data.get("name", ""),
             availability=data.get("availability"),
             connection_type=data.get("connection_type", ""),
+            raw=data,
         )
 
 
@@ -28,6 +30,7 @@ class Region:
     country_code: str | None = None
     availability: str | None = None
     connection_type: str | None = None
+    raw: dict[str, Any] = field(default_factory=dict, repr=False)
 
     @classmethod
     def from_dict(cls, data: dict[str, Any]) -> Region:
@@ -37,6 +40,7 @@ class Region:
             country_code=data.get("country_code"),
             availability=data.get("availability"),
             connection_type=data.get("connection_type"),
+            raw=data,
         )
 
 
@@ -48,6 +52,7 @@ class City:
     region_code: str | None = None
     availability: str | None = None
     connection_type: str | None = None
+    raw: dict[str, Any] = field(default_factory=dict, repr=False)
 
     @classmethod
     def from_dict(cls, data: dict[str, Any]) -> City:
@@ -58,6 +63,7 @@ class City:
             region_code=data.get("region_code"),
             availability=data.get("availability"),
             connection_type=data.get("connection_type"),
+            raw=data,
         )
 
 
@@ -68,6 +74,7 @@ class ISP:
     country_code: str | None = None
     availability: str | None = None
     connection_type: str | None = None
+    raw: dict[str, Any] = field(default_factory=dict, repr=False)
 
     @classmethod
     def from_dict(cls, data: dict[str, Any]) -> ISP:
@@ -77,6 +84,7 @@ class ISP:
             country_code=data.get("country_code"),
             availability=data.get("availability"),
             connection_type=data.get("connection_type"),
+            raw=data,
         )
 
 
@@ -88,6 +96,7 @@ class Zipcode:
     city_code: str | None = None
     availability: str | None = None
     connection_type: str | None = None
+    raw: dict[str, Any] = field(default_factory=dict, repr=False)
 
     @classmethod
     def from_dict(cls, data: dict[str, Any]) -> Zipcode:
@@ -98,4 +107,5 @@ class Zipcode:
             city_code=data.get("city_code"),
             availability=data.get("availability"),
             connection_type=data.get("connection_type"),
+            raw=data,
         )

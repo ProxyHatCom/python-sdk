@@ -248,4 +248,7 @@ class ClientConfig:
     def connection_retry_wait(self, method: str, attempt: int, body: Any = None) -> float | None:
         if attempt >= self.max_retries or not should_retry_connection_error(method) or _has_twofa_code(body):
             return None
-        return retry_delay(attempt, None)
+        wait = retry_delay(attempt, None)
+        if wait > self.max_retry_wait:
+            return None
+        return wait

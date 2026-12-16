@@ -86,6 +86,9 @@ proxyhat.GB, proxyhat.MB  # 10**9, 10**6
 
 Passing a string instead of an integer raises `TypeError` before any request is sent.
 
+`sub_users.create()` requires an integer `traffic_limit`. Passing `None` raises `TypeError` on
+creation and leaves the limit unchanged on update.
+
 `traffic_limit=0` does **not** mean "unlimited": it cuts the sub-user off (every proxy request is
 refused). Give each sub-user the share of your balance it may spend.
 
@@ -152,7 +155,7 @@ For other requests, the following rules apply.
   than `max_retry_wait` (60 s by default), the SDK does not sleep: it raises `RateLimitError` at
   once with `e.retry_after` set, so you can schedule the retry yourself.
 - **502 / 503 / 504 and connection errors** are retried only on `GET`, `PUT` and `DELETE`, with
-  exponential backoff.
+  exponential backoff. If the delay exceeds `max_retry_wait`, the SDK raises the error immediately.
 - **`POST` and `PATCH` are never retried on a 5xx or a dropped connection**: the request may have
   gone through, and repeating it could buy twice. Reseller `orders.create()` and
   `proxies.renew()` send an `Idempotency-Key` (generated per call, or your own
@@ -204,17 +207,17 @@ build_connection_url(username="user-abc", password="secret", country="gb", mode=
 - `filter`: `high`, `high-speed-fast`, `medium` or `medium-speed-fast`. **The SDK adds no
   `filter-*` token unless you pass one**, so the gateway default applies; the SDK never changes
   your traffic quality behind your back.
-- With `sub_user=` the choice is validated: a suspended, cut-off (`traffic_limit` 0), exhausted or
-  still-provisioning sub-user raises `ValueError` explaining why, instead of returning a URL that
-  would fail at connect time. Without it, the first usable sub-user is taken.
+- With `sub_user=`, the SDK raises `ValueError` if the chosen sub-user is suspended, cut off,
+  exhausted, still provisioning, or missing a proxy username or password. Without `sub_user=`,
+  the SDK skips unusable accounts and takes the first usable one.
 - The server can build the same thing for you: `client.proxy_descriptors.create(...)` (below).
 
 ## Resources
 
 All examples use `client = ProxyHat()`. List methods return a `ListResult` — a plain `list` with
 an extra `.meta` dict (traffic totals, sale flags). Reseller lists return a `Page`
-(`.data`, `.current_page`, `.last_page`, `.total`, `.has_more`). Every typed result keeps the
-original JSON in `.raw`.
+(`.data`, `.current_page`, `.last_page`, `.total`, `.has_more`). Each typed model keeps its
+original JSON object in `.raw`, including fields the SDK does not recognize.
 
 ### Sub-users — `client.sub_users`
 
@@ -366,6 +369,8 @@ Buy ISP proxies with `payments.create(type="isp", ...)`.
 For partners who resell ProxyHat ISP proxies from a prepaid balance.
 
 ```python
+import os
+
 client.reseller.apply("Acme Proxies", website="https://acme.example", expected_volume="100/mo")
 acct = client.reseller.account()               # balance_usd, discount_pct, ...
 
@@ -373,7 +378,10 @@ plans = client.reseller.catalog.list()
 plan = client.reseller.catalog.get(plans[0].id)
 quote = client.reseller.orders.quote(plan.id, quantity=5)
 
-order = client.reseller.orders.create(plan.id, quantity=5, external_ref="cust-42")
+order_key = os.environ["ORDER_KEY"].strip()
+if not order_key:
+    raise ValueError("ORDER_KEY must be nonblank")
+order = client.reseller.orders.create(plan.id, quantity=5, external_ref="cust-42", idempotency_key=order_key)
 order = client.reseller.orders.get(order.id)   # status: pending → provisioning → fulfilled
 page = client.reseller.orders.list(status="fulfilled", page=1, per_page=50)
 
@@ -392,8 +400,12 @@ client.reseller.webhook.deliveries()
 client.reseller.webhook.rotate_secret()
 ```
 
-`orders.create()` and `proxies.renew()` send an `Idempotency-Key`; pass your own
-`idempotency_key=` to make a retry from your side safe too. A low balance raises
+Save a unique key for each purchase before running [the reseller example](examples/reseller_order.py)
+and set `ORDER_KEY` to that value. A timeout can hide a successful charge. Rerun with the same
+key and arguments to avoid buying twice. Use a fresh key for a new purchase.
+
+For both `orders.create()` and `proxies.renew()`, pass the same `idempotency_key=` when repeating
+a call. The SDK generates a fresh key per call if you omit it. A low balance raises
 `PaymentRequiredError`, a sold-out plan `ConflictError`.
 
 ### Account — `client.auth`, `client.profile`, `client.coupons`

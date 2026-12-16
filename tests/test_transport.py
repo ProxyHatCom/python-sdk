@@ -66,6 +66,23 @@ def test_get_connection_error_is_retried(client, mock_api, sleeps):
     assert route.call_count == 2
 
 
+def test_connection_backoff_over_cap_raises_at_once(mock_api, sleeps):
+    route = mock_api.get("/sub-users").mock(side_effect=httpx.ConnectError("boom"))
+    with ProxyHat(api_key="ph_test_key", max_retry_wait=0.1) as client, pytest.raises(APIConnectionError):
+        client.sub_users.list()
+    assert route.call_count == 1
+    assert sleeps.calls == []
+
+
+async def test_async_connection_backoff_over_cap_raises_at_once(mock_api, async_sleeps):
+    route = mock_api.get("/sub-users").mock(side_effect=httpx.ConnectError("boom"))
+    async with proxyhat.AsyncProxyHat(api_key="ph_test_key", max_retry_wait=0.1) as client:
+        with pytest.raises(APIConnectionError):
+            await client.sub_users.list()
+    assert route.call_count == 1
+    assert async_sleeps.calls == []
+
+
 def test_429_on_post_is_retried_with_retry_after(client, mock_api, sleeps):
     route = mock_api.post("/payments").mock(
         side_effect=[
