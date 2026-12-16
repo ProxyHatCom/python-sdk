@@ -87,6 +87,11 @@ CALLS = [
     ("POST /profile/api-keys/{id}/regenerate", lambda c: c.profile.regenerate_api_key(7)),
     ("GET /profile/preferences", lambda c: c.profile.get_preferences()),
     ("PUT /profile/preferences", lambda c: c.profile.update_preferences(language="en")),
+    ("GET /connections", lambda c: c.connections.list()),
+    ("GET /connections/{id}", lambda c: c.connections.get(SUB)),
+    ("DELETE /connections/{id}", lambda c: c.connections.revoke(SUB)),
+    ("POST /proxy-tests", lambda c: c.proxy_tests.create(connection_id=SUB)),
+    ("GET /proxy-tests/{id}", lambda c: c.proxy_tests.get(SUB)),
     ("POST /proxy-descriptors", lambda c: c.proxy_descriptors.create(sub_user_uuid=SUB, country="us")),
     ("GET /proxy-presets", lambda c: c.proxy_presets.list()),
     ("GET /proxy-presets", lambda c: c.proxy_presets.get("1")),
@@ -161,7 +166,7 @@ def _assert_matches(route: str, method: str, path: str) -> None:
 
 
 def test_fixture_is_the_public_route_list():
-    assert len(ROUTES) == 98
+    assert len(ROUTES) == 103
     assert all(not r["path"].startswith("/v1") for r in ROUTES)
 
 

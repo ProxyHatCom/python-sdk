@@ -20,6 +20,7 @@ from proxyhat.connection import ConnectionType, ProxyProtocol, SessionMode, buil
 from proxyhat.errors import APIConnectionError
 from proxyhat.resources.analytics import AsyncAnalyticsResource
 from proxyhat.resources.auth import AsyncAuthResource
+from proxyhat.resources.connections import AsyncConnectionsResource
 from proxyhat.resources.coupons import AsyncCouponsResource
 from proxyhat.resources.geo import AsyncGeoResource
 from proxyhat.resources.isp_proxies import AsyncIspProxiesResource
@@ -31,6 +32,7 @@ from proxyhat.resources.plans import AsyncPlansResource
 from proxyhat.resources.profile import AsyncProfileResource
 from proxyhat.resources.proxy_descriptors import AsyncProxyDescriptorsResource
 from proxyhat.resources.proxy_presets import AsyncProxyPresetsResource
+from proxyhat.resources.proxy_tests import AsyncProxyTestsResource
 from proxyhat.resources.reseller import AsyncResellerResource
 from proxyhat.resources.sub_user_groups import AsyncSubUserGroupsResource
 from proxyhat.resources.sub_users import AsyncSubUsersResource
@@ -74,6 +76,8 @@ class AsyncProxyHat:
         self.analytics = AsyncAnalyticsResource(self)
         self.proxy_presets = AsyncProxyPresetsResource(self)
         self.proxy_descriptors = AsyncProxyDescriptorsResource(self)
+        self.connections = AsyncConnectionsResource(self)
+        self.proxy_tests = AsyncProxyTestsResource(self)
         self.profile = AsyncProfileResource(self)
         self.coupons = AsyncCouponsResource(self)
         self.plans = AsyncPlansResource(self)

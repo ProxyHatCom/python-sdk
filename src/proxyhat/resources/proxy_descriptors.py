@@ -17,8 +17,9 @@ FILTERS = ("filter-high", "filter-high-speed-fast", "filter-medium", "filter-med
 
 def _body(
     *,
-    sub_user_uuid: str,
-    protocol: str,
+    sub_user_uuid: str | None,
+    connection_id: str | None,
+    protocol: str | None,
     location: dict[str, Any] | None,
     country: str | None,
     region: str | None,
@@ -39,23 +40,30 @@ def _body(
         raise ValueError("city targeting needs region too (the gateway resolves a city inside its region)")
     sess = dict(session or {})
     sess.update(compact(mode=mode, ttl=ttl, ttl_seconds=ttl_seconds, id=session_id))
-    return compact(
+    options = compact(
         sub_user_uuid=sub_user_uuid,
-        protocol=protocol,
         location=loc or None,
         connection_type=connection_type,
         ipv4_only=ipv4_only,
         session=sess or None,
         filter=filter,
     )
+    if connection_id is not None:
+        if options:
+            raise ValueError("connection_id can only be combined with protocol among descriptor fields")
+        return compact(connection_id=connection_id, protocol=protocol)
+    if sub_user_uuid is None:
+        raise ValueError("provide sub_user_uuid or connection_id")
+    return dict(options, protocol="http" if protocol is None else protocol)
 
 
 class ProxyDescriptorsResource(SyncResource):
     def create(
         self,
         *,
-        sub_user_uuid: str,
-        protocol: str = "http",
+        sub_user_uuid: str | None = None,
+        connection_id: str | None = None,
+        protocol: str | None = None,
         location: dict[str, Any] | None = None,
         country: str | None = None,
         region: str | None = None,
@@ -70,7 +78,7 @@ class ProxyDescriptorsResource(SyncResource):
         session_id: str | None = None,
         filter: str | None = None,
     ) -> ProxyDescriptor:
-        """Build a connection for ``sub_user_uuid``.
+        """Build a connection for ``sub_user_uuid`` or reuse ``connection_id`` with optional ``protocol``.
 
         ``protocol``: ``http`` or ``socks5``. Location codes come from :attr:`ProxyHat.locations`.
         ``connection_type``: ``residential`` or ``mobile``. Session ``mode``: ``rotating``
@@ -81,6 +89,7 @@ class ProxyDescriptorsResource(SyncResource):
         """
         body = _body(
             sub_user_uuid=sub_user_uuid,
+            connection_id=connection_id,
             protocol=protocol,
             location=location,
             country=country,
@@ -106,8 +115,9 @@ class AsyncProxyDescriptorsResource(AsyncResource):
     async def create(
         self,
         *,
-        sub_user_uuid: str,
-        protocol: str = "http",
+        sub_user_uuid: str | None = None,
+        connection_id: str | None = None,
+        protocol: str | None = None,
         location: dict[str, Any] | None = None,
         country: str | None = None,
         region: str | None = None,
@@ -122,7 +132,7 @@ class AsyncProxyDescriptorsResource(AsyncResource):
         session_id: str | None = None,
         filter: str | None = None,
     ) -> ProxyDescriptor:
-        """Build a connection for ``sub_user_uuid``.
+        """Build a connection for ``sub_user_uuid`` or reuse ``connection_id`` with optional ``protocol``.
 
         ``protocol``: ``http`` or ``socks5``. Location codes come from :attr:`ProxyHat.locations`.
         ``connection_type``: ``residential`` or ``mobile``. Session ``mode``: ``rotating``
@@ -133,6 +143,7 @@ class AsyncProxyDescriptorsResource(AsyncResource):
         """
         body = _body(
             sub_user_uuid=sub_user_uuid,
+            connection_id=connection_id,
             protocol=protocol,
             location=location,
             country=country,
