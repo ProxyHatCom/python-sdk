@@ -13,6 +13,8 @@ below.
 
 ### Added
 
+- `profile.create_api_key` and `profile.regenerate_api_key` accept `current_password` and `twofa_code`.
+  Keys with the `reseller` ability require the password and, when 2FA is enabled, the code.
 - `proxyhat.gb(n)` plus the `GB` / `MB` constants. Traffic is an integer number of **bytes**, with 1 GB = 10^9.
 - `client.isp_proxies`: `list`, `history`, `get`, `update_notes`, `test`.
 - `client.isp_store`: `catalog`, `tariff_request`.
@@ -40,7 +42,8 @@ below.
     `norotate`) and `session_id`.
   - A city without a region now raises `ValueError` instead of building a username the gateway rejects.
   - `connection_url(sub_user=…)` checks that the chosen sub-user can actually be used.
-- Retries: 429 is retried on any method and honours `Retry-After`. 502/503/504 and connection errors are
+- For requests without `twofa_code`, 429 retries honour `Retry-After` on any method.
+  502/503/504 and connection errors are
   retried only on GET/PUT/DELETE. The default is `max_retries=2` (`0` turns retries off), and
   `max_retry_wait=60` caps the wait.
 - New errors: `BadRequestError` (400), `PaymentRequiredError` (402), `ConflictError` (409),
@@ -52,6 +55,7 @@ below.
 
 ### Changed
 
+- The SDK requires `httpx>=0.28` for `socks5h://` proxies and `httpx.Client(proxy=...)`.
 - **Breaking:** traffic values (`traffic_limit`, usage fields) are integers in bytes. Strings such as `"5GB"`
   raise `TypeError` before any request is sent. Use `proxyhat.gb(5)`.
 - **Breaking:** `sub_users.create` now requires `proxy_password` and `traffic_limit`. The server treats a
@@ -69,8 +73,8 @@ below.
   `country__code`-style kwargs.
 - **Breaking:** `payments.create` no longer defaults `gate` to `"crypto"` and no longer requires
   `cryptocurrency_code`. `payments.list` returns `Payment` objects; their money fields are the server's
-  strings (`"$x.xx"`) and `amount_traffic` is in GB. `payments.get` returns `PaymentDetails` and
-  `payments.check` returns `PaymentStatus`.
+  strings with thousands separators (for example, `"$1,234.56"`) and `amount_traffic` is in GB.
+  `payments.get` returns `PaymentDetails` and `payments.check` returns `PaymentStatus`.
 - **Breaking:** `PermissionError` was renamed to `ForbiddenError`, because the old name shadowed the
   builtin. `proxyhat.PermissionError` still works for now but emits a `DeprecationWarning`.
 - **Breaking:** `coupons.redeem(code)` takes the code positionally. `profile.update_preferences` takes
@@ -98,6 +102,11 @@ These endpoints are not part of the public API, so every call failed.
 
 ### Fixed
 
+- Requests containing `twofa_code` are never retried, even after a 429 or a connection error.
+- Model representations hide access tokens, API key secrets, proxy passwords and proxy URLs.
+- `isp_proxies.test()` raises `APIError` with code `proxy_expired` when the server reports expiry over HTTP 200.
+- The offline username builder rejects invalid country, region, city and ISP codes and zero-length TTLs.
+- Missing location country codes and country availability now parse as `None`.
 - `sub_users.get` called a path that does not exist. It now calls `GET /sub-users/{uuid}`.
 - `sub_users.reset_usage` now calls `/sub-users/reset-usage`; it used to call `/sub-users/reset/usage`.
 - `sub_users.update` / `delete` were rejected by the server because the body carried no uuid.

@@ -75,7 +75,7 @@ class ResellerLedgerResource(SyncResource):
 
 class ResellerTopUpsResource(SyncResource):
     def create(self, amount_usd: float, *, cryptocurrency_code: str | None = None) -> ResellerTopUp:
-        """Open a crypto invoice; pay ``checkout_url`` and the balance is credited when it settles."""
+        """Open a crypto invoice; pay ``payment_url`` and the balance is credited when it settles."""
         body = compact(amount_usd=amount_usd, cryptocurrency_code=cryptocurrency_code)
         return self._send(Req("POST", "/reseller/topups", to_model(ResellerTopUp.from_dict), json=body))
 
@@ -248,7 +248,7 @@ class AsyncResellerLedgerResource(AsyncResource):
 
 class AsyncResellerTopUpsResource(AsyncResource):
     async def create(self, amount_usd: float, *, cryptocurrency_code: str | None = None) -> ResellerTopUp:
-        """Open a crypto invoice; pay ``checkout_url`` and the balance is credited when it settles."""
+        """Open a crypto invoice; pay ``payment_url`` and the balance is credited when it settles."""
         body = compact(amount_usd=amount_usd, cryptocurrency_code=cryptocurrency_code)
         return await self._send(Req("POST", "/reseller/topups", to_model(ResellerTopUp.from_dict), json=body))
 

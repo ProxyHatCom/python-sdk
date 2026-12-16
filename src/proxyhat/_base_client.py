@@ -171,6 +171,15 @@ def make_error(status_code: int, body: Any, headers: Any) -> ProxyHatError:
     return cls(message, status_code, data.get("errors"), **kwargs)
 
 
+def _has_twofa_code(body: Any) -> bool:
+    # A one-time code may already have been consumed, even if the connection dropped.
+    if isinstance(body, dict):
+        return "twofa_code" in body or any(_has_twofa_code(value) for value in body.values())
+    if isinstance(body, (list, tuple)):
+        return any(_has_twofa_code(value) for value in body)
+    return False
+
+
 def is_twofa_lockout(error: ProxyHatError) -> bool:
     """A 429 for too many wrong 2FA codes: retrying only extends the lockout."""
     return isinstance(error.errors, dict) and "twofa_code" in error.errors
@@ -222,9 +231,9 @@ class ClientConfig:
             path = "/" + path
         return f"{self.base_url}{path}"
 
-    def retry_wait(self, method: str, attempt: int, error: ProxyHatError) -> float | None:
+    def retry_wait(self, method: str, attempt: int, error: ProxyHatError, body: Any = None) -> float | None:
         """Seconds to sleep before retrying ``error``, or ``None`` to raise it now."""
-        if attempt >= self.max_retries or error.status_code is None:
+        if attempt >= self.max_retries or error.status_code is None or _has_twofa_code(body):
             return None
         if not should_retry_status(method, error.status_code):
             return None
@@ -236,7 +245,7 @@ class ClientConfig:
             return None
         return wait
 
-    def connection_retry_wait(self, method: str, attempt: int) -> float | None:
-        if attempt >= self.max_retries or not should_retry_connection_error(method):
+    def connection_retry_wait(self, method: str, attempt: int, body: Any = None) -> float | None:
+        if attempt >= self.max_retries or not should_retry_connection_error(method) or _has_twofa_code(body):
             return None
         return retry_delay(attempt, None)

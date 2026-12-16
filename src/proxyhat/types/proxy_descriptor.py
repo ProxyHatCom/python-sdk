@@ -15,8 +15,8 @@ class ProxyDescriptor:
     host: str
     port: int
     username: str
-    password: str
-    url: str
+    password: str = field(repr=False)
+    url: str = field(repr=False)
     host_http: str | None = None
     host_socks5: str | None = None
     ttl_effective_seconds: int | None = None

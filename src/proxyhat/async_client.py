@@ -152,7 +152,7 @@ class AsyncProxyHat:
             except httpx.DecodingError as exc:
                 raise APIConnectionError(f"Could not decode the response from {url}: {exc}") from exc
             except httpx.TransportError as exc:
-                wait = self._config.connection_retry_wait(method, attempt)
+                wait = self._config.connection_retry_wait(method, attempt, json)
                 if wait is None:
                     raise APIConnectionError(f"Could not reach {url}: {exc}") from exc
                 await self._sleep(wait)
@@ -161,7 +161,7 @@ class AsyncProxyHat:
             if response.status_code < 400:
                 return response
             error = make_error(response.status_code, parse_body(response), response.headers)
-            wait = self._config.retry_wait(method, attempt, error)
+            wait = self._config.retry_wait(method, attempt, error, json)
             if wait is None:
                 raise error
             await self._sleep(wait)

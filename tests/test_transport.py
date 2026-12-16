@@ -185,3 +185,20 @@ async def test_async_invalid_body_raises(async_client, mock_api):
     mock_api.get("/sub-users").respond(200, content=b"<html>", headers={"content-type": "text/html"})
     with pytest.raises(InvalidResponseError):
         await async_client.sub_users.list()
+
+
+@pytest.mark.parametrize(("status", "error"), [(429, RateLimitError), (503, APIError)])
+def test_put_with_twofa_code_is_never_retried(client, mock_api, sleeps, status, error):
+    route = mock_api.put("/sub-users/u1").respond(status, headers={"Retry-After": "0"})
+    with pytest.raises(error):
+        client.sub_users.update("u1", name="new", twofa_code="123456")
+    assert route.call_count == 1
+    assert sleeps.calls == []
+
+
+async def test_twofa_code_is_not_replayed_on_connection_error(async_client, mock_api, async_sleeps):
+    route = mock_api.put("/sub-users/u1").mock(side_effect=httpx.ConnectError("dropped"))
+    with pytest.raises(APIConnectionError):
+        await async_client.sub_users.update("u1", name="new", twofa_code="123456")
+    assert route.call_count == 1
+    assert async_sleeps.calls == []

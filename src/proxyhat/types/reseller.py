@@ -76,9 +76,9 @@ class ResellerProxy:
     ip: str | None
     port: int | None
     login: str | None
-    password: str | None
-    http_url: str | None
-    socks5_url: str | None
+    password: str | None = field(repr=False)
+    http_url: str | None = field(repr=False)
+    socks5_url: str | None = field(repr=False)
     country_code: str | None
     status: str
     expires_at: str | None
