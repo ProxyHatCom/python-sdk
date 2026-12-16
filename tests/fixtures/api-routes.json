@@ -1,0 +1,496 @@
+{
+ "generated": "2026-12-16 from ProxyHatCom/proxyhat routes/api.php (feat/devx-api-keys, adds GET /sub-users/{uuid})",
+ "base_url": "https://api.proxyhat.com/v1",
+ "routes": [
+  {
+   "method": "POST",
+   "path": "/auth/login",
+   "action": "AuthController@apiLogin"
+  },
+  {
+   "method": "POST",
+   "path": "/auth/logout",
+   "action": "AuthController@apiLogout"
+  },
+  {
+   "method": "POST",
+   "path": "/auth/register",
+   "action": "AuthController@apiRegister"
+  },
+  {
+   "method": "GET",
+   "path": "/auth/user",
+   "action": "AuthController@user"
+  },
+  {
+   "method": "POST",
+   "path": "/coupon/apply",
+   "action": "CouponController@applyCoupon"
+  },
+  {
+   "method": "POST",
+   "path": "/coupon/redeem",
+   "action": "CouponController@redeemInstant"
+  },
+  {
+   "method": "POST",
+   "path": "/coupon/validate",
+   "action": "CouponController@validateCoupon"
+  },
+  {
+   "method": "POST",
+   "path": "/domain-breakdown",
+   "action": "Dashboard\\DomainBreakdownController@index"
+  },
+  {
+   "method": "GET",
+   "path": "/geo/facts",
+   "action": "Landing\\GeoFactsController@country"
+  },
+  {
+   "method": "GET",
+   "path": "/geo/facts/summary",
+   "action": "Landing\\GeoFactsController@summary"
+  },
+  {
+   "method": "GET",
+   "path": "/isp-proxies",
+   "action": "IspProxyController@index"
+  },
+  {
+   "method": "GET",
+   "path": "/isp-proxies/history",
+   "action": "IspProxyController@history"
+  },
+  {
+   "method": "GET",
+   "path": "/isp-proxies/{id}",
+   "action": "IspProxyController@show"
+  },
+  {
+   "method": "PATCH",
+   "path": "/isp-proxies/{id}",
+   "action": "IspProxyController@updateNotes"
+  },
+  {
+   "method": "POST",
+   "path": "/isp-proxies/{id}/test",
+   "action": "Dashboard\\IspProxyTestController@test"
+  },
+  {
+   "method": "GET",
+   "path": "/isp-store/catalog",
+   "action": "IspStoreController@catalog"
+  },
+  {
+   "method": "POST",
+   "path": "/isp-store/tariff-request",
+   "action": "IspStoreController@requestTariff"
+  },
+  {
+   "method": "POST",
+   "path": "/isp-subscriptions/{id}/cancel",
+   "action": "IspSubscriptionController@cancel"
+  },
+  {
+   "method": "GET",
+   "path": "/locations",
+   "action": "Landing\\LandingLocationController@index"
+  },
+  {
+   "method": "GET",
+   "path": "/locations/cities",
+   "action": "Dashboard\\LocationController@cities"
+  },
+  {
+   "method": "GET",
+   "path": "/locations/countries",
+   "action": "Dashboard\\LocationController@countries"
+  },
+  {
+   "method": "GET",
+   "path": "/locations/isps",
+   "action": "Dashboard\\LocationController@isps"
+  },
+  {
+   "method": "GET",
+   "path": "/locations/regions",
+   "action": "Dashboard\\LocationController@regions"
+  },
+  {
+   "method": "GET",
+   "path": "/locations/zipcodes",
+   "action": "Dashboard\\LocationController@zipcodes"
+  },
+  {
+   "method": "GET",
+   "path": "/locations/{country}/cities",
+   "action": "Landing\\LandingLocationController@cities"
+  },
+  {
+   "method": "GET",
+   "path": "/locations/{country}/isps",
+   "action": "Landing\\LandingLocationController@isps"
+  },
+  {
+   "method": "GET",
+   "path": "/locations/{country}/regions",
+   "action": "Landing\\LandingLocationController@regions"
+  },
+  {
+   "method": "POST",
+   "path": "/partner/plan-grants",
+   "action": "Partner\\PlanGrantController@store"
+  },
+  {
+   "method": "GET",
+   "path": "/payments",
+   "action": "PaymentController@index"
+  },
+  {
+   "method": "POST",
+   "path": "/payments",
+   "action": "PaymentController@create"
+  },
+  {
+   "method": "GET",
+   "path": "/payments/cryptocurrencies",
+   "action": "CryptoCurrencyController@index"
+  },
+  {
+   "method": "GET",
+   "path": "/payments/geo",
+   "action": "PaymentController@geo"
+  },
+  {
+   "method": "GET",
+   "path": "/payments/{payment}",
+   "action": "PaymentController@paymentDetails"
+  },
+  {
+   "method": "GET",
+   "path": "/payments/{payment}/check",
+   "action": "PaymentController@check"
+  },
+  {
+   "method": "GET",
+   "path": "/payments/{payment}/invoice",
+   "action": "PaymentController@invoice"
+  },
+  {
+   "method": "GET",
+   "path": "/plans/isp/{id}",
+   "action": "IspStoreController@getPlanById"
+  },
+  {
+   "method": "GET",
+   "path": "/plans/regular/{name}",
+   "action": "RegularPlanController@getPlanByName"
+  },
+  {
+   "method": "GET",
+   "path": "/plans/subscription/{name}",
+   "action": "SubscriptionPlanController@getPlanByName"
+  },
+  {
+   "method": "GET",
+   "path": "/pricing/regular",
+   "action": "RegularPlanController@publicIndex"
+  },
+  {
+   "method": "GET",
+   "path": "/pricing/subscriptions",
+   "action": "SubscriptionPlanController@publicIndex"
+  },
+  {
+   "method": "GET",
+   "path": "/profile/api-keys",
+   "action": "ProfileController@listApiKeys"
+  },
+  {
+   "method": "POST",
+   "path": "/profile/api-keys",
+   "action": "ProfileController@createApiKey"
+  },
+  {
+   "method": "DELETE",
+   "path": "/profile/api-keys/{id}",
+   "action": "ProfileController@deleteApiKey"
+  },
+  {
+   "method": "POST",
+   "path": "/profile/api-keys/{id}/regenerate",
+   "action": "ProfileController@regenerateApiKey"
+  },
+  {
+   "method": "GET",
+   "path": "/profile/preferences",
+   "action": "ProfileController@getPreferences"
+  },
+  {
+   "method": "PUT",
+   "path": "/profile/preferences",
+   "action": "ProfileController@updatePreferences"
+  },
+  {
+   "method": "POST",
+   "path": "/proxy-descriptors",
+   "action": "ProxyDescriptorController@store"
+  },
+  {
+   "method": "GET",
+   "path": "/proxy-presets",
+   "action": "Dashboard\\ProxyPresetController@index"
+  },
+  {
+   "method": "POST",
+   "path": "/proxy-presets",
+   "action": "Dashboard\\ProxyPresetController@store"
+  },
+  {
+   "method": "PUT",
+   "path": "/proxy-presets/{proxy_preset}",
+   "action": "Dashboard\\ProxyPresetController@update"
+  },
+  {
+   "method": "PATCH",
+   "path": "/proxy-presets/{proxy_preset}",
+   "action": "Dashboard\\ProxyPresetController@update"
+  },
+  {
+   "method": "DELETE",
+   "path": "/proxy-presets/{proxy_preset}",
+   "action": "Dashboard\\ProxyPresetController@destroy"
+  },
+  {
+   "method": "GET",
+   "path": "/regular-options",
+   "action": "RegularPlanController@index"
+  },
+  {
+   "method": "POST",
+   "path": "/requests",
+   "action": "Dashboard\\RequestsController@index"
+  },
+  {
+   "method": "POST",
+   "path": "/requests/period-total",
+   "action": "Dashboard\\RequestsController@periodTotal"
+  },
+  {
+   "method": "GET",
+   "path": "/reseller/account",
+   "action": "Reseller\\AccountController@show"
+  },
+  {
+   "method": "POST",
+   "path": "/reseller/apply",
+   "action": "Reseller\\ApplicationController@store"
+  },
+  {
+   "method": "GET",
+   "path": "/reseller/catalog",
+   "action": "Reseller\\CatalogController@index"
+  },
+  {
+   "method": "GET",
+   "path": "/reseller/catalog/{plan}",
+   "action": "Reseller\\CatalogController@show"
+  },
+  {
+   "method": "GET",
+   "path": "/reseller/ledger",
+   "action": "Reseller\\LedgerController@index"
+  },
+  {
+   "method": "POST",
+   "path": "/reseller/orders",
+   "action": "Reseller\\OrderController@store"
+  },
+  {
+   "method": "GET",
+   "path": "/reseller/orders",
+   "action": "Reseller\\OrderController@index"
+  },
+  {
+   "method": "POST",
+   "path": "/reseller/orders/quote",
+   "action": "Reseller\\OrderController@quote"
+  },
+  {
+   "method": "GET",
+   "path": "/reseller/orders/{order}",
+   "action": "Reseller\\OrderController@show"
+  },
+  {
+   "method": "GET",
+   "path": "/reseller/proxies",
+   "action": "Reseller\\ProxyController@index"
+  },
+  {
+   "method": "GET",
+   "path": "/reseller/proxies/{proxy}",
+   "action": "Reseller\\ProxyController@show"
+  },
+  {
+   "method": "PATCH",
+   "path": "/reseller/proxies/{proxy}",
+   "action": "Reseller\\ProxyController@update"
+  },
+  {
+   "method": "POST",
+   "path": "/reseller/proxies/{proxy}/renew",
+   "action": "Reseller\\ProxyController@renew"
+  },
+  {
+   "method": "POST",
+   "path": "/reseller/proxies/{proxy}/test",
+   "action": "Reseller\\ProxyController@test"
+  },
+  {
+   "method": "POST",
+   "path": "/reseller/topups",
+   "action": "Reseller\\TopUpController@store"
+  },
+  {
+   "method": "GET",
+   "path": "/reseller/topups",
+   "action": "Reseller\\TopUpController@index"
+  },
+  {
+   "method": "GET",
+   "path": "/reseller/topups/{topup}",
+   "action": "Reseller\\TopUpController@show"
+  },
+  {
+   "method": "GET",
+   "path": "/reseller/webhook",
+   "action": "Reseller\\WebhookSettingsController@show"
+  },
+  {
+   "method": "PUT",
+   "path": "/reseller/webhook",
+   "action": "Reseller\\WebhookSettingsController@update"
+  },
+  {
+   "method": "GET",
+   "path": "/reseller/webhook/deliveries",
+   "action": "Reseller\\WebhookSettingsController@deliveries"
+  },
+  {
+   "method": "POST",
+   "path": "/reseller/webhook/rotate-secret",
+   "action": "Reseller\\WebhookSettingsController@rotate"
+  },
+  {
+   "method": "GET",
+   "path": "/sub-user-groups",
+   "action": "SubUserGroupController@index"
+  },
+  {
+   "method": "POST",
+   "path": "/sub-user-groups",
+   "action": "SubUserGroupController@store"
+  },
+  {
+   "method": "PUT",
+   "path": "/sub-user-groups/{sub_user_group}",
+   "action": "SubUserGroupController@update"
+  },
+  {
+   "method": "PATCH",
+   "path": "/sub-user-groups/{sub_user_group}",
+   "action": "SubUserGroupController@update"
+  },
+  {
+   "method": "DELETE",
+   "path": "/sub-user-groups/{sub_user_group}",
+   "action": "SubUserGroupController@destroy"
+  },
+  {
+   "method": "GET",
+   "path": "/sub-users",
+   "action": "SubUserController@index"
+  },
+  {
+   "method": "POST",
+   "path": "/sub-users",
+   "action": "SubUserController@store"
+  },
+  {
+   "method": "POST",
+   "path": "/sub-users/bulk-delete",
+   "action": "SubUserController@bulkDestroy"
+  },
+  {
+   "method": "POST",
+   "path": "/sub-users/bulk-move-to-group",
+   "action": "SubUserController@bulkMoveToGroup"
+  },
+  {
+   "method": "POST",
+   "path": "/sub-users/reset-usage",
+   "action": "SubUserController@resetUsage"
+  },
+  {
+   "method": "GET",
+   "path": "/sub-users/{sub_user}",
+   "action": "SubUserController@show"
+  },
+  {
+   "method": "PUT",
+   "path": "/sub-users/{sub_user}",
+   "action": "SubUserController@update"
+  },
+  {
+   "method": "PATCH",
+   "path": "/sub-users/{sub_user}",
+   "action": "SubUserController@update"
+  },
+  {
+   "method": "DELETE",
+   "path": "/sub-users/{sub_user}",
+   "action": "SubUserController@destroy"
+  },
+  {
+   "method": "GET",
+   "path": "/subscription-plans",
+   "action": "SubscriptionPlanController@index"
+  },
+  {
+   "method": "POST",
+   "path": "/subscription/billing-portal",
+   "action": "SubscriptionController@billingPortal"
+  },
+  {
+   "method": "POST",
+   "path": "/subscription/cancel",
+   "action": "SubscriptionController@cancel"
+  },
+  {
+   "method": "GET",
+   "path": "/tools/ai-crawler-index",
+   "action": "Tools\\PublicAiCrawlerIndexController@index"
+  },
+  {
+   "method": "GET",
+   "path": "/tools/ip-info",
+   "action": "Tools\\PublicIpInfoController@show"
+  },
+  {
+   "method": "POST",
+   "path": "/tools/proxy-check",
+   "action": "Tools\\PublicProxyCheckController@check"
+  },
+  {
+   "method": "POST",
+   "path": "/traffic",
+   "action": "Dashboard\\TrafficController@index"
+  },
+  {
+   "method": "POST",
+   "path": "/traffic/period-total",
+   "action": "Dashboard\\TrafficController@periodTotal"
+  }
+ ]
+}
