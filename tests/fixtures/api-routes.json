@@ -1,5 +1,5 @@
 {
- "generated": "2026-12-16 from ProxyHatCom/proxyhat routes/api.php (feat/devx-api-keys, adds GET /sub-users/{uuid})",
+ "generated": "2026-12-16 from ProxyHatCom/proxyhat routes/api.php (dev 08e70c6: + connections, proxy-tests)",
  "base_url": "https://api.proxyhat.com/v1",
  "routes": [
   {
@@ -491,6 +491,31 @@
    "method": "POST",
    "path": "/traffic/period-total",
    "action": "Dashboard\\TrafficController@periodTotal"
+  },
+  {
+   "method": "GET",
+   "path": "/connections",
+   "action": "ProxyConnectionController@index"
+  },
+  {
+   "method": "GET",
+   "path": "/connections/{id}",
+   "action": "ProxyConnectionController@show"
+  },
+  {
+   "method": "DELETE",
+   "path": "/connections/{id}",
+   "action": "ProxyConnectionController@destroy"
+  },
+  {
+   "method": "POST",
+   "path": "/proxy-tests",
+   "action": "ProxyTestOperationController@store"
+  },
+  {
+   "method": "GET",
+   "path": "/proxy-tests/{id}",
+   "action": "ProxyTestOperationController@show"
   }
  ]
 }
