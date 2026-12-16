@@ -1,169 +1,448 @@
 # ProxyHat Python SDK
 
-The official Python SDK for the [ProxyHat](https://proxyhat.com?utm_source=github&utm_medium=readme&utm_campaign=sdk-python&utm_content=hero) residential proxy API.
+Official Python client for the [ProxyHat](https://proxyhat.com) API (`https://api.proxyhat.com/v1`):
+sub-users, traffic analytics, locations, plans and payments, ISP proxies, the Reseller API, and a
+helper that turns your credentials into a ready proxy URL for `gate.proxyhat.com`.
 
-[![CI](https://github.com/ProxyHatCom/python-sdk/actions/workflows/ci.yml/badge.svg)](https://github.com/ProxyHatCom/python-sdk/actions/workflows/ci.yml)
-[![PyPI](https://img.shields.io/pypi/v/proxyhat)](https://pypi.org/project/proxyhat/)
-[![Python](https://img.shields.io/pypi/pyversions/proxyhat)](https://pypi.org/project/proxyhat/)
-[![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](LICENSE)
+Sync (`ProxyHat`) and async (`AsyncProxyHat`) clients with the same methods, typed results,
+automatic retries for safe requests.
 
-> [!TIP]
-> **Recommended proxies — [ProxyHat](https://proxyhat.com?utm_source=github&utm_medium=readme&utm_campaign=sdk-python&utm_content=callout) residential IPs.** Every feature in this package is tested end-to-end against ProxyHat and works great. First-class integration; also works with any proxy, or none.
-
-
-## Features
-
-- **One-call proxy connection** — `client.connection_url()` turns your API key into a ready-to-use residential proxy URL
-- Full coverage of the ProxyHat API
-- Local gateway URL builder (`build_connection_url`) — no network needed
-- Sync (`ProxyHat`) and async (`AsyncProxyHat`) clients
-- Typed responses using dataclasses
-- Comprehensive error handling with typed exceptions
-- Pagination support for location endpoints
-
-## Installation
+## Install
 
 ```bash
 pip install proxyhat
 ```
 
-## Quick Start
+Python 3.10+. The only dependency is [httpx](https://www.python-httpx.org/).
+
+## Authentication
+
+Create an API key in the dashboard (**Settings → API keys**). Every request sends it as
+`Authorization: Bearer <key>`.
 
 ```python
 from proxyhat import ProxyHat
 
-client = ProxyHat(api_key="ph_your_api_key")
-
-# List sub-users
-users = client.sub_users.list()
-for user in users:
-    print(user.proxy_username, user.lifecycle_status)
-
-# Create a sub-user
-new_user = client.sub_users.create(
-    proxy_password="secure_pass",
-    is_traffic_limited=True,
-    traffic_limit="5GB",
-    name="Scraper",
-)
-print(new_user.uuid)
+client = ProxyHat(api_key="ph_...")  # or set PROXYHAT_API_KEY and call ProxyHat()
 ```
 
-### Async Usage
+Keep the key out of your code: `ProxyHat()` with no argument reads the `PROXYHAT_API_KEY`
+environment variable.
+
+## Quick start
+
+```python
+import httpx
+import proxyhat
+from proxyhat import ProxyHat
+
+with ProxyHat() as client:
+    # Your sub-users and the account traffic totals.
+    users = client.sub_users.list()
+    for u in users:
+        print(u.name, u.proxy_username, u.used_traffic, "/", u.traffic_limit, "bytes")
+
+    # A sub-user capped at 5 GB of traffic.
+    user = client.sub_users.create(
+        name="scraper-1",
+        proxy_password="Str0ngPassw0rd",
+        traffic_limit=proxyhat.gb(5),
+    )
+
+    # A ready proxy URL for that sub-user, exiting in Germany.
+    url = client.connection_url(sub_user=user.uuid, country="de")
+
+with httpx.Client(proxy=url) as http:
+    print(http.get("https://ipinfo.io/json").json())
+```
+
+Async is the same with `await`:
 
 ```python
 import asyncio
 from proxyhat import AsyncProxyHat
 
 async def main():
-    async with AsyncProxyHat(api_key="ph_your_api_key") as client:
+    async with AsyncProxyHat() as client:
         users = await client.sub_users.list()
-        for user in users:
-            print(user.proxy_username)
+        print(len(users))
 
 asyncio.run(main())
 ```
 
-## Connecting to a proxy
+## Traffic units: bytes
 
-From an API key to actually routing traffic in one call — the SDK looks up an active sub-user and builds the gateway URL for you:
+The API counts traffic as an **integer number of bytes**, decimal: **1 GB = 10^9 bytes**.
+`traffic_limit`, `used_traffic` and analytics totals are all bytes. Use the helpers instead of
+writing zeros by hand:
 
 ```python
-from proxyhat import ProxyHat
+import proxyhat
 
-proxy = ProxyHat(api_key="ph_your_api_key")
-
-# Rotating residential IP, US exit:
-url = proxy.connection_url(country="us")
-# → http://<user>-country-us:<pass>@gate.proxyhat.com:8080
-
-# Sticky session (same IP for 30m), city-targeted, SOCKS5.
-# A city always needs its region (codes from client.locations.regions/cities):
-sticky = proxy.connection_url(country="de", region="state_of_berlin", city="berlin", sticky="30m", protocol="socks5")
-
-# Use it with any HTTP client:
-import httpx
-resp = httpx.get("https://api.ipify.org", proxy=url)
+proxyhat.gb(5)      # 5_000_000_000
+proxyhat.gb(0.5)    # 500_000_000
+proxyhat.GB, proxyhat.MB  # 10**9, 10**6
 ```
 
-**Offline builder** — if you already have a sub-user's credentials, build the URL with no network call:
+Passing a string instead of an integer raises `TypeError` before any request is sent.
+
+`traffic_limit=0` does **not** mean "unlimited": it cuts the sub-user off (every proxy request is
+refused). Give each sub-user the share of your balance it may spend.
+
+Two exceptions come from the API itself and are left as they are: plan objects carry `gb` as a
+float of gigabytes, and `Payment.amount_traffic` in `payments.list()` is gigabytes from the plan.
+
+## Errors
+
+Every API error raises a subclass of `proxyhat.ProxyHatError`:
+
+| Status | Exception |
+|---|---|
+| 400 | `BadRequestError` |
+| 401 | `AuthenticationError` — missing or revoked key |
+| 402 | `PaymentRequiredError` — e.g. reseller balance too low |
+| 403 | `ForbiddenError` — check `e.requires_2fa` |
+| 404 | `NotFoundError` |
+| 409 | `ConflictError` — e.g. reseller plan out of stock |
+| 422 | `ValidationError` — check `e.errors` / `e.code` |
+| 429 | `RateLimitError` — `e.retry_after` in seconds |
+| 5xx | `APIError` |
+| network | `APIConnectionError` |
+| 2xx with a body that is not JSON | `InvalidResponseError` |
+
+Every error carries `status_code`, `message`, `errors` (field → messages for a 422), `code` (a
+machine-readable code when the API sends one, such as `TRAFFIC_PURCHASE_BLOCKED` from
+`POST /payments`, or `insufficient_balance` / `out_of_stock` from the Reseller API), `payload`,
+`body` and `headers`.
 
 ```python
-from proxyhat import build_connection_url
+import proxyhat
+from proxyhat import ProxyHat, ValidationError, ForbiddenError
 
-url = build_connection_url(username="ph-8f2a1c", password="PxSecret123", country="gb", filter="high")
+client = ProxyHat()
+try:
+    client.sub_users.delete("6f1c...")
+except ForbiddenError as e:
+    if e.requires_2fa:
+        # The account has 2FA on: repeat the same call with the current code.
+        client.sub_users.delete("6f1c...", twofa_code="123456")
+    else:
+        raise
+except ValidationError as e:
+    print(e.code, e.errors)
 ```
 
-**Server-built descriptor** — let the API assemble it (validates the sub-user is active):
+`InvalidResponseError` means the server answered 2xx but the body was not JSON (for example an
+HTML page from a proxy in between). The request may have taken effect, so do not blindly repeat a
+`POST` — check its result first (`sub_users.list()`, `payments.check(...)`, `reseller.orders.list(...)`).
+
+0.2 called the 403 class `PermissionError`. That name still works but warns; switch to
+`ForbiddenError`.
+
+## Retries and timeouts
 
 ```python
-d = proxy.proxy_descriptors.create(
-    sub_user_uuid=user.uuid,
-    protocol="http",
-    location={"country": "us", "region": "new_york", "city": "new_york_city"},
-    session={"mode": "sticky", "ttl": "30m"},
+client = ProxyHat(timeout=30.0, max_retries=2, max_retry_wait=60.0)
+```
+
+- **429** is retried on any method, waiting `Retry-After` seconds. If the server asks for more
+  than `max_retry_wait` (60 s by default), the SDK does not sleep: it raises `RateLimitError` at
+  once with `e.retry_after` set, so you can schedule the retry yourself.
+- **502 / 503 / 504 and connection errors** are retried only on `GET`, `PUT` and `DELETE`, with
+  exponential backoff.
+- **`POST` and `PATCH` are never retried on a 5xx or a dropped connection**: the request may have
+  gone through, and repeating it could buy twice. Reseller `orders.create()` and
+  `proxies.renew()` send an `Idempotency-Key` (generated per call, or your own
+  `idempotency_key=`), so retrying them after a 429 is safe.
+- `max_retries=2` by default; `max_retries=0` turns retries off.
+
+Every request sends `User-Agent: proxyhat-python/<version>`.
+
+## Connection helper
+
+`client.connection_url()` picks one of your sub-users (or the one you name) and builds the gateway
+URL with targeting encoded into the username:
+
+```python
+url = client.connection_url()                                   # first usable sub-user, any country
+url = client.connection_url(sub_user="scraper-1", country="us") # by name or uuid
+url = client.connection_url(
+    protocol="socks5", country="us", region="california", city="los_angeles",
+    mode="sticky", ttl="30m",
+)
+# socks5h://<username>-country-us-region-california-city-los_angeles-sid-<hex>-ttl-30m:<password>@gate.proxyhat.com:1080
+```
+
+Offline, from credentials you already have:
+
+```python
+from proxyhat import build_connection_url, build_proxy_username
+
+build_proxy_username("user-abc", country="de", connection_type="mobile")
+# 'user-abc-country-de-type-mobile'
+
+build_connection_url(username="user-abc", password="secret", country="gb", mode="norotate")
+# 'http://user-abc-country-gb-sid-<hex>-norotate-true:secret@gate.proxyhat.com:8080'
+```
+
+- Gateway: `gate.proxyhat.com`, HTTP port **8080**, SOCKS5 port **1080**
+  (`proxyhat.PROXYHAT_GATEWAY`, `PROXYHAT_PORT_HTTP`, `PROXYHAT_PORT_SOCKS5`).
+- `protocol="http"` is the default. `protocol="socks5"` produces a `socks5h://` URL, so DNS is
+  resolved at the proxy (no DNS leak). httpx needs `pip install "httpx[socks]"` for SOCKS.
+- Targeting: `country`, `region`, `city`, `isp`, `connection_type="mobile"`, `ipv4_only=True`.
+  The username always carries `-country-<code>`, `any` when you pass none.
+- **A city needs its region**: `city=` without `region=` raises `ValueError` (the gateway cannot
+  resolve it). Find codes with `client.locations.regions(country_code="us")` and
+  `client.locations.cities(country_code="us", region_code="california")`.
+- Sessions: `mode="rotating"` (default, new IP per request), `"sticky"` (same IP for `ttl`, default
+  `30m`) or `"norotate"` (same IP until you change `session_id`). Pass `session_id` (8–32 hex) to
+  reuse a session; otherwise a random one is made.
+- `filter`: `high`, `high-speed-fast`, `medium` or `medium-speed-fast`. **The SDK adds no
+  `filter-*` token unless you pass one**, so the gateway default applies; the SDK never changes
+  your traffic quality behind your back.
+- With `sub_user=` the choice is validated: a suspended, cut-off (`traffic_limit` 0), exhausted or
+  still-provisioning sub-user raises `ValueError` explaining why, instead of returning a URL that
+  would fail at connect time. Without it, the first usable sub-user is taken.
+- The server can build the same thing for you: `client.proxy_descriptors.create(...)` (below).
+
+## Resources
+
+All examples use `client = ProxyHat()`. List methods return a `ListResult` — a plain `list` with
+an extra `.meta` dict (traffic totals, sale flags). Reseller lists return a `Page`
+(`.data`, `.current_page`, `.last_page`, `.total`, `.has_more`). Every typed result keeps the
+original JSON in `.raw`.
+
+### Sub-users — `client.sub_users`
+
+```python
+users = client.sub_users.list()                 # meta: account traffic totals
+user = client.sub_users.get("6f1c...")          # by uuid
+user = client.sub_users.create(
+    proxy_password="Str0ngPassw0rd",            # 9–40 letters and digits
+    traffic_limit=proxyhat.gb(10),              # bytes; 0 = cut off
+    name="team-a", notes="EU scraping", sub_user_group_id=None,
+)
+client.sub_users.update(user.uuid, traffic_limit=proxyhat.gb(20), name="team-a-eu")
+client.sub_users.reset_usage([user.uuid])
+client.sub_users.bulk_move_to_group([user.uuid], sub_user_group_id="grp-uuid")  # None = ungroup
+client.sub_users.bulk_delete([user.uuid])
+client.sub_users.delete(user.uuid)              # unused cap goes back to your balance
+```
+
+`create`, `update`, `delete` and `bulk_delete` accept `twofa_code=` for accounts with 2FA.
+
+### Sub-user groups — `client.sub_user_groups`
+
+```python
+groups = client.sub_user_groups.list()
+g = client.sub_user_groups.create(name="EU", description="European scrapers")
+g = client.sub_user_groups.get(g.id)            # list + filter: the API has no single-group route
+client.sub_user_groups.update(g.id, name="Europe")
+client.sub_user_groups.delete(g.id)
+```
+
+### Proxy presets — `client.proxy_presets`
+
+```python
+presets = client.proxy_presets.list()
+p = client.proxy_presets.create(name="US mobile", data={"country": "us", "connection_type": "mobile"})
+p = client.proxy_presets.get(p.id)              # list + filter
+client.proxy_presets.update(p.id, name="US mobile sticky")
+client.proxy_presets.delete(p.id)
+```
+
+### Proxy descriptors — `client.proxy_descriptors`
+
+The server builds the connection for a sub-user (URL, host, port, username, password):
+
+```python
+d = client.proxy_descriptors.create(
+    sub_user_uuid=user.uuid, protocol="socks5",
+    country="us", region="texas", city="dallas",
+    connection_type="mobile", ipv4_only=True,
+    mode="sticky", ttl="1h", filter="high",
 )
 print(d.url)
 ```
 
-## Authentication
+### Analytics — `client.analytics`
 
-Get your API key from the [ProxyHat Dashboard](https://dashboard.proxyhat.com/register?utm_source=github&utm_medium=readme&utm_campaign=sdk-python&utm_content=signup).
-
-See the [Authentication Guide](https://docs.proxyhat.com/authentication?utm_source=github&utm_medium=readme&utm_campaign=sdk-python&utm_content=auth-guide) for details.
-
-## API Reference
-
-| Resource | Methods |
-|----------|---------|
-| `client.auth` | `register`, `login`, `user`, `logout`, `supported_providers`, `social_accounts`, `disconnect_social`, `oauth_redirect` |
-| `client.sub_users` | `list`, `create`, `get`, `update`, `delete`, `reset_usage`, `bulk_delete`, `bulk_move_to_group` |
-| `client.sub_user_groups` | `list`, `create`, `get`, `update`, `delete` |
-| `client.locations` | `countries`, `regions`, `cities`, `isps`, `zipcodes` |
-| `client.analytics` | `traffic`, `traffic_total`, `requests`, `requests_total`, `domain_breakdown` |
-| `client.proxy_presets` | `list`, `create`, `get`, `update`, `delete` |
-| `client.proxy_descriptors` | `create` |
-| `client.connection_url(...)` | build a ready proxy URL from an active sub-user |
-| `client.profile` | `get_preferences`, `update_preferences`, `list_api_keys`, `create_api_key`, `delete_api_key`, `regenerate_api_key` |
-| `client.two_factor` | `status`, `enable`, `confirm`, `disable`, `qr_code`, `recovery_codes`, `disable_by_recovery`, `change_password` |
-| `client.email` | `request_change`, `confirm_change`, `cancel_change`, `resend_verification` |
-| `client.coupons` | `validate`, `apply`, `redeem` |
-| `client.plans` | `list_regular`, `list_subscriptions`, `get_regular`, `get_subscription`, `pricing_regular`, `pricing_subscriptions` |
-| `client.payments` | `list`, `create`, `get`, `check`, `invoice`, `cryptocurrencies` |
-
-## Error Handling
+All analytics calls are `POST` with an integer `period`: `1` = 24 hours, `2` = 7 days,
+`3` = 30 days, `4` = 90 days.
 
 ```python
-from proxyhat import ProxyHat, ProxyHatError, NotFoundError, RateLimitError, ValidationError
-
-client = ProxyHat(api_key="ph_your_api_key")
-
-try:
-    user = client.sub_users.get("nonexistent-id")
-except NotFoundError as e:
-    print(f"Not found: {e.message}")
-except RateLimitError as e:
-    print(f"Rate limited. Retry after {e.retry_after}s")
-except ValidationError as e:
-    print(f"Validation failed: {e.errors}")
-except ProxyHatError as e:
-    print(f"API error {e.status_code}: {e.message}")
+t = client.analytics.traffic(period=2)                     # time series, bytes
+total = client.analytics.traffic_total(period=3)           # .total and .previous
+r = client.analytics.requests(period=1, user="6f1c...")    # one sub-user
+client.analytics.requests_total(period=1)
+top = client.analytics.domain_breakdown(period=2, limit=50, timezone="Europe/Berlin")
 ```
 
-See the [Error Handling Guide](https://docs.proxyhat.com/errors?utm_source=github&utm_medium=readme&utm_campaign=sdk-python&utm_content=error-handling) for the full list of error codes.
+Every call also accepts `agent=` (filter by user agent) and `timezone=`.
 
-## Documentation
+### Locations — `client.locations`
 
-- [Getting Started](https://docs.proxyhat.com?utm_source=github&utm_medium=readme&utm_campaign=sdk-python&utm_content=getting-started)
-- [API Reference](https://docs.proxyhat.com/api/auth?utm_source=github&utm_medium=readme&utm_campaign=sdk-python&utm_content=api-reference)
-- [Full Documentation](https://docs.proxyhat.com?utm_source=github&utm_medium=readme&utm_campaign=sdk-python&utm_content=docs-home)
+```python
+client.locations.countries(connection_type="mobile")
+client.locations.regions(country_code="us")
+client.locations.cities(country_code="us", region_code="california", name="los")
+client.locations.isps(country_code="de")
+client.locations.zipcodes(country_code="us", city_code="new_york", limit=100)
+```
 
-## Links
+All take `name`, `code`, `connection_type`, `availability`, `limit` (≤ 500) and `offset`.
 
-- [ProxyHat](https://proxyhat.com?utm_source=github&utm_medium=readme&utm_campaign=sdk-python&utm_content=links) — Residential & mobile proxy network
-- [Dashboard](https://dashboard.proxyhat.com?utm_source=github&utm_medium=readme&utm_campaign=sdk-python&utm_content=links) — Manage proxies, sub-users, and API keys
-- [GitHub](https://github.com/ProxyHatCom/python-sdk) — Source code & issue tracker
+### Plans and prices — `client.plans`
+
+```python
+client.plans.regular_options()                 # traffic packs at your prices; .gb is float GB
+client.plans.subscription_plans(period="monthly")
+client.plans.get_regular("starter")
+client.plans.get_subscription("pro")
+client.plans.isp("plan-id", renew_proxy_id=None)
+client.plans.pricing_regular()                 # public list prices
+client.plans.pricing_subscriptions(period="annual")
+```
+
+### Payments — `client.payments`
+
+```python
+checkout = client.payments.create(gate="card", type="regular", plan_id="starter")
+print(checkout.checkout_url)                   # send the customer here
+
+client.payments.create(
+    gate="crypto", cryptocurrency_code="usdt_tron",    # crypto needs a coin
+    type="isp", plan_id="isp-plan-id", quantity=2, auto_renew=True,
+    use_credit=True, coupon_code="SPRING",
+)
+
+status = client.payments.check(checkout.payment_id)   # created / completed / failed / expired / ...
+if status.status == "completed":
+    print(status.traffic)                              # bytes credited
+details = client.payments.get(checkout.payment_id)    # PaymentDetails; fields depend on the gate
+history = client.payments.list()                      # money fields are strings like "$12.50"
+client.payments.cryptocurrencies(gate="crypto")
+client.payments.geo()                                 # country, offered methods, discounts
+pdf = client.payments.invoice(checkout.payment_id).content
+```
+
+`gate`: `card`, `payhot`, `crypto`, `crypto_setype`, `sbp`. `type`: `regular`, `subscription`,
+`isp`. A refusal comes as a `ValidationError` with `e.code` set.
+
+### Subscription — `client.subscription`
+
+```python
+client.subscription.billing_portal()           # {"portal_url": ...} to manage the card
+client.subscription.cancel()                   # {"access_until": ...}: traffic stays until then
+```
+
+### ISP proxies — `client.isp_proxies`, `client.isp_store`, `client.isp_subscriptions`
+
+```python
+proxies = client.isp_proxies.list()
+p = client.isp_proxies.get("proxy-id")
+client.isp_proxies.update_notes("proxy-id", "checkout bot")
+client.isp_proxies.test("proxy-id")
+client.isp_proxies.history()
+
+client.isp_store.catalog()
+client.isp_store.tariff_request("plan-id")
+client.isp_subscriptions.cancel("subscription-id")
+```
+
+Buy ISP proxies with `payments.create(type="isp", ...)`.
+
+### Reseller API — `client.reseller`
+
+For partners who resell ProxyHat ISP proxies from a prepaid balance.
+
+```python
+client.reseller.apply("Acme Proxies", website="https://acme.example", expected_volume="100/mo")
+acct = client.reseller.account()               # balance_usd, discount_pct, ...
+
+plans = client.reseller.catalog.list()
+plan = client.reseller.catalog.get(plans[0].id)
+quote = client.reseller.orders.quote(plan.id, quantity=5)
+
+order = client.reseller.orders.create(plan.id, quantity=5, external_ref="cust-42")
+order = client.reseller.orders.get(order.id)   # status: pending → provisioning → fulfilled
+page = client.reseller.orders.list(status="fulfilled", page=1, per_page=50)
+
+px = client.reseller.proxies.list(external_ref="cust-42", expiring_within_days=7)
+client.reseller.proxies.update(px.data[0].id, notes="renew monthly", auto_renew=True)
+client.reseller.proxies.renew(px.data[0].id)
+client.reseller.proxies.test(px.data[0].id)
+
+client.reseller.topups.create(100.0, cryptocurrency_code="usdt_tron")
+client.reseller.topups.list(status="completed")
+client.reseller.ledger.list(type="purchase", from_="2026-12-01", to="2026-12-31")
+
+client.reseller.webhook.update("https://acme.example/hooks/proxyhat")
+client.reseller.webhook.get()
+client.reseller.webhook.deliveries()
+client.reseller.webhook.rotate_secret()
+```
+
+`orders.create()` and `proxies.renew()` send an `Idempotency-Key`; pass your own
+`idempotency_key=` to make a retry from your side safe too. A low balance raises
+`PaymentRequiredError`, a sold-out plan `ConflictError`.
+
+### Account — `client.auth`, `client.profile`, `client.coupons`
+
+```python
+me = client.auth.user()
+client.profile.get_preferences()
+client.profile.update_preferences(language="en", timezone="UTC")
+keys = client.profile.list_api_keys()
+new = client.profile.create_api_key(name="ci")    # new.plain_text_token is shown once
+client.profile.regenerate_api_key(new.id)
+client.profile.delete_api_key(new.id)
+
+client.coupons.validate("SPRING", plan_id="starter")
+client.coupons.redeem("FREE-1GB")
+```
+
+`auth.login()` / `auth.register()` exist for completeness; with an API key you do not need them.
+
+### Tools and geo facts — `client.tools`, `client.geo`
+
+```python
+client.tools.ip_info("8.8.8.8")                    # your own IP when omitted
+client.tools.proxy_check(["http://user:pass@1.2.3.4:8080"])
+client.geo.summary()
+client.geo.facts("us")
+```
+
+`proxy_check` may require a Cloudflare Turnstile token (`cf_turnstile_token=`) when the server has
+bot protection switched on.
+
+## Raw requests
+
+For an endpoint the SDK does not wrap yet:
+
+```python
+data = client.request("GET", "/some/endpoint", params={"a": 1})
+resp = client.request_raw("GET", "/payments/<id>/invoice", params={"format": "html"})
+```
+
+Paths are relative to `base_url` (`https://api.proxyhat.com/v1`); the same retry rules apply.
+
+## Examples
+
+Runnable scripts in [`examples/`](examples/): list sub-users, create a capped sub-user, build a
+proxy URL and fetch through it, check a payment, place a reseller order.
+
+## Development
+
+```bash
+pip install -e ".[dev]"
+ruff check src tests scripts examples && ruff format --check src tests scripts examples
+python scripts/gen_async.py --check
+pytest -q
+```
+
+See [AGENTS.md](AGENTS.md) before changing the SDK.
 
 ## License
 
-MIT — see [LICENSE](LICENSE) for details.
+MIT
