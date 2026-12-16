@@ -1,6 +1,47 @@
 import pytest
 
-from proxyhat.types import ISP, City, Country, LoginResponse, Region, RegisterResponse, ResellerProxy, SubUser, Zipcode
+from proxyhat.types import (
+    ISP,
+    City,
+    Country,
+    Cryptocurrency,
+    DomainBreakdownItem,
+    DomainBreakdownResponse,
+    LoginResponse,
+    Preferences,
+    Region,
+    RegisterResponse,
+    ResellerProxy,
+    SubUser,
+    TimeSeriesResponse,
+    TotalResponse,
+    Zipcode,
+)
+
+
+@pytest.mark.parametrize(
+    "model",
+    [
+        TimeSeriesResponse,
+        TotalResponse,
+        DomainBreakdownItem,
+        DomainBreakdownResponse,
+        Country,
+        Region,
+        City,
+        ISP,
+        Zipcode,
+        Cryptocurrency,
+        LoginResponse,
+        RegisterResponse,
+        Preferences,
+    ],
+)
+def test_raw_preserves_unknown_fields_outside_repr(model):
+    data = {"extra": "server-only"}
+    obj = model.from_dict(data)
+    assert obj.raw is data
+    assert "server-only" not in repr(obj)
 
 
 @pytest.mark.parametrize("model", [Region, City, ISP, Zipcode])

@@ -9,6 +9,7 @@ class RegisterResponse:
     message: str
     access_token: str = field(repr=False)
     token_type: str
+    raw: dict[str, Any] = field(default_factory=dict, repr=False)
 
     @classmethod
     def from_dict(cls, data: dict[str, Any]) -> RegisterResponse:
@@ -16,6 +17,7 @@ class RegisterResponse:
             message=data.get("message", ""),
             access_token=data.get("accessToken", ""),
             token_type=data.get("tokenType", ""),
+            raw=data,
         )
 
 
@@ -23,12 +25,14 @@ class RegisterResponse:
 class LoginResponse:
     access_token: str = field(repr=False)
     token_type: str
+    raw: dict[str, Any] = field(default_factory=dict, repr=False)
 
     @classmethod
     def from_dict(cls, data: dict[str, Any]) -> LoginResponse:
         return cls(
             access_token=data.get("accessToken", ""),
             token_type=data.get("tokenType", ""),
+            raw=data,
         )
 
 

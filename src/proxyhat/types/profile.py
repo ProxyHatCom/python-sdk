@@ -9,7 +9,11 @@ class Preferences:
     """``GET/PUT /profile/preferences``: ``data`` is the full response
     (``preferences``, ``supported_languages``, ``common_timezones``)."""
 
-    data: dict[str, Any]
+    data: dict[str, Any] = field(repr=False)
+
+    @property
+    def raw(self) -> dict[str, Any]:
+        return self.data
 
     @property
     def preferences(self) -> dict[str, Any]:

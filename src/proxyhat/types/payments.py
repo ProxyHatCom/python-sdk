@@ -175,6 +175,7 @@ class Cryptocurrency:
     network: str
     icon: str | None = None
     label: str | None = None
+    raw: dict[str, Any] = field(default_factory=dict, repr=False)
 
     @classmethod
     def from_dict(cls, data: dict[str, Any]) -> Cryptocurrency:
@@ -184,4 +185,5 @@ class Cryptocurrency:
             network=data.get("network", ""),
             icon=data.get("icon"),
             label=data.get("label"),
+            raw=data,
         )

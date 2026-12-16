@@ -44,6 +44,8 @@ class SubUsersResource(SyncResource):
         ``proxy_password``: 9-40 letters and digits. ``traffic_limit``: the cap in bytes,
         reserved from your balance; ``0`` creates a sub-user that cannot pass traffic.
         """
+        if traffic_limit is None:
+            raise TypeError("traffic_limit is required in bytes")
         body = compact(
             proxy_password=proxy_password,
             traffic_limit=as_bytes("traffic_limit", traffic_limit),
@@ -129,6 +131,8 @@ class AsyncSubUsersResource(AsyncResource):
         ``proxy_password``: 9-40 letters and digits. ``traffic_limit``: the cap in bytes,
         reserved from your balance; ``0`` creates a sub-user that cannot pass traffic.
         """
+        if traffic_limit is None:
+            raise TypeError("traffic_limit is required in bytes")
         body = compact(
             proxy_password=proxy_password,
             traffic_limit=as_bytes("traffic_limit", traffic_limit),

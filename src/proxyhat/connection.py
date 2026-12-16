@@ -204,8 +204,8 @@ def build_connection_url(
 def unusable_reason(sub_user: SubUser) -> str | None:
     """Why the gateway would refuse this sub-user, or ``None`` if it can carry traffic.
 
-    Usable = active lifecycle, not suspended, not still provisioning, has a gateway password,
-    and either unlimited or ``0 < used < limit`` (a limited sub-user with
+    Usable = active lifecycle, not suspended, not still provisioning, has a gateway username and password,
+    and either unlimited or ``0 <= used < limit`` (a limited sub-user with
     ``traffic_limit == 0`` is cut off, not unlimited).
     """
     status = (sub_user.lifecycle_status or "").lower()
@@ -215,6 +215,8 @@ def unusable_reason(sub_user: SubUser) -> str | None:
         return f'has lifecycle_status "{sub_user.lifecycle_status or "unknown"}" (needs "active")'
     if sub_user.provisioning:
         return "is still being provisioned at the gateway"
+    if not (sub_user.proxy_username or "").strip():
+        return "has no proxy username in the API response"
     if not sub_user.proxy_password:
         return "has no proxy password in the API response"
     if sub_user.is_traffic_limited:
