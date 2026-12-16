@@ -12,18 +12,21 @@ class TimeSeriesResponse:
     @classmethod
     def from_dict(cls, data: dict[str, Any]) -> TimeSeriesResponse:
         return cls(
-            labels=data.get("labels", []),
-            data=data.get("data", []),
+            labels=list(data.get("labels") or []),
+            data=list(data.get("data") or []),
         )
 
 
 @dataclass
 class TotalResponse:
+    """Period total and the same-length period before it (bytes or request count)."""
+
     total: int = 0
+    previous: int = 0
 
     @classmethod
     def from_dict(cls, data: dict[str, Any]) -> TotalResponse:
-        return cls(total=data.get("total", 0))
+        return cls(total=int(data.get("total") or 0), previous=int(data.get("previous") or 0))
 
 
 @dataclass
@@ -48,5 +51,5 @@ class DomainBreakdownResponse:
     @classmethod
     def from_dict(cls, data: dict[str, Any]) -> DomainBreakdownResponse:
         return cls(
-            items=[DomainBreakdownItem.from_dict(item) for item in data.get("items", [])],
+            items=[DomainBreakdownItem.from_dict(item) for item in data.get("items") or []],
         )

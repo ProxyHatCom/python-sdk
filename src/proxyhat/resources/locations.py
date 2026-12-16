@@ -1,227 +1,271 @@
+"""Targeting catalogue: countries, regions, cities, ISPs and zip codes the gateway can route to.
+
+Every list takes ``limit`` (1-500, default 100) and ``offset``; ``result.meta["has_more"]`` says
+whether another page exists. ``connection_type`` is ``"residential"`` (default) or ``"mobile"``.
+The ``code`` of each item is the token to put in a proxy username or descriptor.
+"""
+
 from __future__ import annotations
 
-from typing import TYPE_CHECKING, Any
+from typing import Any
 
+from proxyhat._resource import AsyncResource, ListResult, Req, SyncResource, compact, to_list
 from proxyhat.types.locations import ISP, City, Country, Region, Zipcode
 
-if TYPE_CHECKING:
-    from proxyhat.async_client import AsyncProxyHat
-    from proxyhat.client import ProxyHat
 
-
-def _location_params(
+def _params(
+    *,
+    name: str | None = None,
+    code: str | None = None,
+    connection_type: str | None = None,
+    availability: str | None = None,
+    country_code: str | None = None,
+    region_code: str | None = None,
+    city_code: str | None = None,
     limit: int | None = None,
     offset: int | None = None,
-    name: str | None = None,
-    connection_type: str | None = None,
-    **kwargs: Any,
 ) -> dict[str, Any]:
-    params: dict[str, Any] = {}
-    if limit is not None:
-        params["limit"] = limit
-    if offset is not None:
-        params["offset"] = offset
-    if name is not None:
-        params["name"] = name
-    if connection_type is not None:
-        params["connection_type"] = connection_type
-    params.update({k: v for k, v in kwargs.items() if v is not None})
-    return params
+    return compact(
+        name=name,
+        code=code,
+        connection_type=connection_type,
+        availability=availability,
+        country__code=country_code,
+        region__code=region_code,
+        city__code=city_code,
+        limit=limit,
+        offset=offset,
+    )
 
 
-class LocationsResource:
-    def __init__(self, client: ProxyHat) -> None:
-        self._client = client
-
+class LocationsResource(SyncResource):
     def countries(
         self,
         *,
+        name: str | None = None,
+        code: str | None = None,
+        connection_type: str | None = None,
+        availability: str | None = None,
         limit: int | None = None,
         offset: int | None = None,
-        name: str | None = None,
-        connection_type: str | None = None,
-    ) -> list[Country]:
-        params = _location_params(limit=limit, offset=offset, name=name, connection_type=connection_type)
-        data = self._client.request("GET", "/locations/countries", params=params)
-        if isinstance(data, list):
-            return [Country.from_dict(item) for item in data]
-        return []
+    ) -> ListResult[Country]:
+        params = _params(
+            name=name, code=code, connection_type=connection_type, availability=availability, limit=limit, offset=offset
+        )
+        return self._send(Req("GET", "/locations/countries", to_list(Country.from_dict), params=params))
 
     def regions(
         self,
         *,
+        country_code: str | None = None,
+        name: str | None = None,
+        code: str | None = None,
+        connection_type: str | None = None,
+        availability: str | None = None,
         limit: int | None = None,
         offset: int | None = None,
-        name: str | None = None,
-        connection_type: str | None = None,
-        country__code: str | None = None,
-    ) -> list[Region]:
-        params = _location_params(
-            limit=limit, offset=offset, name=name, connection_type=connection_type, country__code=country__code
+    ) -> ListResult[Region]:
+        params = _params(
+            country_code=country_code,
+            name=name,
+            code=code,
+            connection_type=connection_type,
+            availability=availability,
+            limit=limit,
+            offset=offset,
         )
-        data = self._client.request("GET", "/locations/regions", params=params)
-        if isinstance(data, list):
-            return [Region.from_dict(item) for item in data]
-        return []
+        return self._send(Req("GET", "/locations/regions", to_list(Region.from_dict), params=params))
 
     def cities(
         self,
         *,
+        country_code: str | None = None,
+        region_code: str | None = None,
+        name: str | None = None,
+        code: str | None = None,
+        connection_type: str | None = None,
+        availability: str | None = None,
         limit: int | None = None,
         offset: int | None = None,
-        name: str | None = None,
-        connection_type: str | None = None,
-        country__code: str | None = None,
-        region__code: str | None = None,
-    ) -> list[City]:
-        params = _location_params(
+    ) -> ListResult[City]:
+        """Cities; each carries ``region_code``, which the gateway needs alongside the city."""
+        params = _params(
+            country_code=country_code,
+            region_code=region_code,
+            name=name,
+            code=code,
+            connection_type=connection_type,
+            availability=availability,
             limit=limit,
             offset=offset,
-            name=name,
-            connection_type=connection_type,
-            country__code=country__code,
-            region__code=region__code,
         )
-        data = self._client.request("GET", "/locations/cities", params=params)
-        if isinstance(data, list):
-            return [City.from_dict(item) for item in data]
-        return []
+        return self._send(Req("GET", "/locations/cities", to_list(City.from_dict), params=params))
 
     def isps(
         self,
         *,
+        country_code: str | None = None,
+        region_code: str | None = None,
+        city_code: str | None = None,
+        name: str | None = None,
+        code: str | None = None,
+        connection_type: str | None = None,
+        availability: str | None = None,
         limit: int | None = None,
         offset: int | None = None,
-        name: str | None = None,
-        connection_type: str | None = None,
-        country__code: str | None = None,
-    ) -> list[ISP]:
-        params = _location_params(
-            limit=limit, offset=offset, name=name, connection_type=connection_type, country__code=country__code
+    ) -> ListResult[ISP]:
+        params = _params(
+            country_code=country_code,
+            region_code=region_code,
+            city_code=city_code,
+            name=name,
+            code=code,
+            connection_type=connection_type,
+            availability=availability,
+            limit=limit,
+            offset=offset,
         )
-        data = self._client.request("GET", "/locations/isps", params=params)
-        if isinstance(data, list):
-            return [ISP.from_dict(item) for item in data]
-        return []
+        return self._send(Req("GET", "/locations/isps", to_list(ISP.from_dict), params=params))
 
     def zipcodes(
         self,
         *,
+        country_code: str | None = None,
+        region_code: str | None = None,
+        city_code: str | None = None,
+        code: str | None = None,
+        connection_type: str | None = None,
+        availability: str | None = None,
         limit: int | None = None,
         offset: int | None = None,
-        name: str | None = None,
-        connection_type: str | None = None,
-        country__code: str | None = None,
-        city__code: str | None = None,
-    ) -> list[Zipcode]:
-        params = _location_params(
+    ) -> ListResult[Zipcode]:
+        """Zip codes; ``code`` matches one zip. The gateway username has no zip token."""
+        params = _params(
+            country_code=country_code,
+            region_code=region_code,
+            city_code=city_code,
+            code=code,
+            connection_type=connection_type,
+            availability=availability,
             limit=limit,
             offset=offset,
-            name=name,
-            connection_type=connection_type,
-            country__code=country__code,
-            city__code=city__code,
         )
-        data = self._client.request("GET", "/locations/zipcodes", params=params)
-        if isinstance(data, list):
-            return [Zipcode.from_dict(item) for item in data]
-        return []
+        return self._send(Req("GET", "/locations/zipcodes", to_list(Zipcode.from_dict), params=params))
 
 
-class AsyncLocationsResource:
-    def __init__(self, client: AsyncProxyHat) -> None:
-        self._client = client
+# --- async twins: generated by scripts/gen_async.py, do not edit below ---
 
+
+class AsyncLocationsResource(AsyncResource):
     async def countries(
         self,
         *,
+        name: str | None = None,
+        code: str | None = None,
+        connection_type: str | None = None,
+        availability: str | None = None,
         limit: int | None = None,
         offset: int | None = None,
-        name: str | None = None,
-        connection_type: str | None = None,
-    ) -> list[Country]:
-        params = _location_params(limit=limit, offset=offset, name=name, connection_type=connection_type)
-        data = await self._client.request("GET", "/locations/countries", params=params)
-        if isinstance(data, list):
-            return [Country.from_dict(item) for item in data]
-        return []
+    ) -> ListResult[Country]:
+        params = _params(
+            name=name, code=code, connection_type=connection_type, availability=availability, limit=limit, offset=offset
+        )
+        return await self._send(Req("GET", "/locations/countries", to_list(Country.from_dict), params=params))
 
     async def regions(
         self,
         *,
+        country_code: str | None = None,
+        name: str | None = None,
+        code: str | None = None,
+        connection_type: str | None = None,
+        availability: str | None = None,
         limit: int | None = None,
         offset: int | None = None,
-        name: str | None = None,
-        connection_type: str | None = None,
-        country__code: str | None = None,
-    ) -> list[Region]:
-        params = _location_params(
-            limit=limit, offset=offset, name=name, connection_type=connection_type, country__code=country__code
+    ) -> ListResult[Region]:
+        params = _params(
+            country_code=country_code,
+            name=name,
+            code=code,
+            connection_type=connection_type,
+            availability=availability,
+            limit=limit,
+            offset=offset,
         )
-        data = await self._client.request("GET", "/locations/regions", params=params)
-        if isinstance(data, list):
-            return [Region.from_dict(item) for item in data]
-        return []
+        return await self._send(Req("GET", "/locations/regions", to_list(Region.from_dict), params=params))
 
     async def cities(
         self,
         *,
+        country_code: str | None = None,
+        region_code: str | None = None,
+        name: str | None = None,
+        code: str | None = None,
+        connection_type: str | None = None,
+        availability: str | None = None,
         limit: int | None = None,
         offset: int | None = None,
-        name: str | None = None,
-        connection_type: str | None = None,
-        country__code: str | None = None,
-        region__code: str | None = None,
-    ) -> list[City]:
-        params = _location_params(
+    ) -> ListResult[City]:
+        """Cities; each carries ``region_code``, which the gateway needs alongside the city."""
+        params = _params(
+            country_code=country_code,
+            region_code=region_code,
+            name=name,
+            code=code,
+            connection_type=connection_type,
+            availability=availability,
             limit=limit,
             offset=offset,
-            name=name,
-            connection_type=connection_type,
-            country__code=country__code,
-            region__code=region__code,
         )
-        data = await self._client.request("GET", "/locations/cities", params=params)
-        if isinstance(data, list):
-            return [City.from_dict(item) for item in data]
-        return []
+        return await self._send(Req("GET", "/locations/cities", to_list(City.from_dict), params=params))
 
     async def isps(
         self,
         *,
+        country_code: str | None = None,
+        region_code: str | None = None,
+        city_code: str | None = None,
+        name: str | None = None,
+        code: str | None = None,
+        connection_type: str | None = None,
+        availability: str | None = None,
         limit: int | None = None,
         offset: int | None = None,
-        name: str | None = None,
-        connection_type: str | None = None,
-        country__code: str | None = None,
-    ) -> list[ISP]:
-        params = _location_params(
-            limit=limit, offset=offset, name=name, connection_type=connection_type, country__code=country__code
+    ) -> ListResult[ISP]:
+        params = _params(
+            country_code=country_code,
+            region_code=region_code,
+            city_code=city_code,
+            name=name,
+            code=code,
+            connection_type=connection_type,
+            availability=availability,
+            limit=limit,
+            offset=offset,
         )
-        data = await self._client.request("GET", "/locations/isps", params=params)
-        if isinstance(data, list):
-            return [ISP.from_dict(item) for item in data]
-        return []
+        return await self._send(Req("GET", "/locations/isps", to_list(ISP.from_dict), params=params))
 
     async def zipcodes(
         self,
         *,
+        country_code: str | None = None,
+        region_code: str | None = None,
+        city_code: str | None = None,
+        code: str | None = None,
+        connection_type: str | None = None,
+        availability: str | None = None,
         limit: int | None = None,
         offset: int | None = None,
-        name: str | None = None,
-        connection_type: str | None = None,
-        country__code: str | None = None,
-        city__code: str | None = None,
-    ) -> list[Zipcode]:
-        params = _location_params(
+    ) -> ListResult[Zipcode]:
+        """Zip codes; ``code`` matches one zip. The gateway username has no zip token."""
+        params = _params(
+            country_code=country_code,
+            region_code=region_code,
+            city_code=city_code,
+            code=code,
+            connection_type=connection_type,
+            availability=availability,
             limit=limit,
             offset=offset,
-            name=name,
-            connection_type=connection_type,
-            country__code=country__code,
-            city__code=city__code,
         )
-        data = await self._client.request("GET", "/locations/zipcodes", params=params)
-        if isinstance(data, list):
-            return [Zipcode.from_dict(item) for item in data]
-        return []
+        return await self._send(Req("GET", "/locations/zipcodes", to_list(Zipcode.from_dict), params=params))

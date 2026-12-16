@@ -1,107 +1,166 @@
+"""Payments: buy traffic, subscriptions and ISP proxies, and follow a payment to completion.
+
+``create`` is never retried on a 5xx or a dropped connection (it could charge twice). Refusals
+come back as :class:`~proxyhat.ProxyHatError` subclasses with ``error.code`` set, e.g.
+``"TRAFFIC_PURCHASE_BLOCKED"``, ``"SUBSCRIPTION_REQUIRES_CARD"``, ``"CARD_CAP_EXCEEDED"``.
+"""
+
 from __future__ import annotations
 
 from typing import TYPE_CHECKING, Any
 
-import httpx
-
-from proxyhat.types.payments import Cryptocurrency, Payment, PaymentCreateResponse, PaymentDetails
+from proxyhat._resource import AsyncResource, ListResult, Req, SyncResource, compact, seg, to_list, to_model, to_raw
+from proxyhat.types.payments import Cryptocurrency, Payment, PaymentCreateResponse, PaymentDetails, PaymentStatus
 
 if TYPE_CHECKING:
-    from proxyhat.async_client import AsyncProxyHat
-    from proxyhat.client import ProxyHat
+    import httpx
+
+GATES = ("card", "payhot", "crypto", "crypto_setype", "sbp")
+PRODUCT_TYPES = ("regular", "subscription", "isp")
 
 
-class PaymentsResource:
-    def __init__(self, client: ProxyHat) -> None:
-        self._client = client
+def _data(body: Any) -> Any:
+    return body.get("data") if isinstance(body, dict) and "data" in body else body
 
-    def list(self) -> list[Payment]:
-        data = self._client.request("GET", "/payments")
-        if isinstance(data, list):
-            return [Payment.from_dict(item) for item in data]
-        return []
+
+def _status(body: Any) -> PaymentStatus:
+    data = _data(body)
+    return PaymentStatus.from_dict(data if isinstance(data, dict) else {})
+
+
+def _details(body: Any) -> PaymentDetails:
+    data = _data(body)
+    return PaymentDetails.from_dict(data if isinstance(data, dict) else {})
+
+
+class PaymentsResource(SyncResource):
+    def list(self) -> ListResult[Payment]:
+        return self._send(Req("GET", "/payments", to_list(Payment.from_dict)))
 
     def create(
         self,
         *,
+        gate: str,
         type: str,
         plan_id: str,
-        gate: str = "crypto",
-        cryptocurrency_code: str,
+        cryptocurrency_code: str | None = None,
+        quantity: int | None = None,
+        auto_renew: bool | None = None,
+        use_credit: bool | None = None,
+        renew_proxy_id: str | None = None,
         coupon_code: str | None = None,
+        attribution: dict[str, str] | None = None,
+        device_id: str | None = None,
     ) -> PaymentCreateResponse:
-        body: dict[str, Any] = {
-            "type": type,
-            "plan_id": plan_id,
-            "gate": gate,
-            "cryptocurrency_code": cryptocurrency_code,
-        }
-        if coupon_code is not None:
-            body["coupon_code"] = coupon_code
-        data = self._client.request("POST", "/payments", json=body)
-        return PaymentCreateResponse.from_dict(data)
+        """Start a checkout; send the customer to ``result.checkout_url``.
+
+        ``gate``: ``card``, ``payhot``, ``crypto`` (needs ``cryptocurrency_code``, see
+        :meth:`cryptocurrencies`), ``crypto_setype`` or ``sbp``. ``type``: ``regular``,
+        ``subscription`` or ``isp``. ``quantity`` and ``renew_proxy_id`` are for ISP proxies.
+        """
+        if gate == "crypto" and not cryptocurrency_code:
+            raise ValueError('gate="crypto" needs cryptocurrency_code (see payments.cryptocurrencies(gate="crypto"))')
+        body = compact(
+            gate=gate,
+            type=type,
+            plan_id=plan_id,
+            cryptocurrency_code=cryptocurrency_code,
+            quantity=quantity,
+            auto_renew=auto_renew,
+            use_credit=use_credit,
+            renew_proxy_id=renew_proxy_id,
+            coupon_code=coupon_code,
+            attribution=attribution,
+            device_id=device_id,
+        )
+        return self._send(Req("POST", "/payments", to_model(PaymentCreateResponse.from_dict), json=body))
 
     def get(self, id: str) -> PaymentDetails:
-        data = self._client.request("GET", f"/payments/{id}")
-        return PaymentDetails.from_dict(data)
+        """Details of one payment; the fields present depend on the gate (see :class:`PaymentDetails`)."""
+        return self._send(Req("GET", f"/payments/{seg(id)}", _details))
 
-    def check(self, id: str) -> PaymentDetails:
-        data = self._client.request("GET", f"/payments/{id}/check")
-        return PaymentDetails.from_dict(data)
+    def check(self, id: str) -> PaymentStatus:
+        """Current status: ``created``, ``completed``, ``failed``, ``expired``, ``refunded`` or ``disputed``."""
+        return self._send(Req("GET", f"/payments/{seg(id)}/check", _status))
 
     def invoice(self, id: str, *, format: str = "pdf") -> httpx.Response:
-        return self._client.request_raw("GET", f"/payments/{id}/invoice", params={"format": format})
+        """The invoice as a raw response: ``format="pdf"`` (bytes in ``.content``) or ``"html"``."""
+        return self._send_raw("GET", f"/payments/{seg(id)}/invoice", params={"format": format})
 
-    def cryptocurrencies(self) -> list[Cryptocurrency]:
-        data = self._client.request("GET", "/payments/cryptocurrencies")
-        if isinstance(data, list):
-            return [Cryptocurrency.from_dict(item) for item in data]
-        return []
+    def cryptocurrencies(self, *, gate: str | None = None) -> ListResult[Cryptocurrency]:
+        """Coins accepted for crypto gates; ``code`` is what ``create(cryptocurrency_code=...)`` takes."""
+        return self._send(
+            Req("GET", "/payments/cryptocurrencies", to_list(Cryptocurrency.from_dict), params=compact(gate=gate))
+        )
+
+    def geo(self) -> dict[str, Any]:
+        """Payment methods offered to the caller's country, with per-method discounts and markups."""
+        return self._send(Req("GET", "/payments/geo", to_raw))
 
 
-class AsyncPaymentsResource:
-    def __init__(self, client: AsyncProxyHat) -> None:
-        self._client = client
+# --- async twins: generated by scripts/gen_async.py, do not edit below ---
 
-    async def list(self) -> list[Payment]:
-        data = await self._client.request("GET", "/payments")
-        if isinstance(data, list):
-            return [Payment.from_dict(item) for item in data]
-        return []
+
+class AsyncPaymentsResource(AsyncResource):
+    async def list(self) -> ListResult[Payment]:
+        return await self._send(Req("GET", "/payments", to_list(Payment.from_dict)))
 
     async def create(
         self,
         *,
+        gate: str,
         type: str,
         plan_id: str,
-        gate: str = "crypto",
-        cryptocurrency_code: str,
+        cryptocurrency_code: str | None = None,
+        quantity: int | None = None,
+        auto_renew: bool | None = None,
+        use_credit: bool | None = None,
+        renew_proxy_id: str | None = None,
         coupon_code: str | None = None,
+        attribution: dict[str, str] | None = None,
+        device_id: str | None = None,
     ) -> PaymentCreateResponse:
-        body: dict[str, Any] = {
-            "type": type,
-            "plan_id": plan_id,
-            "gate": gate,
-            "cryptocurrency_code": cryptocurrency_code,
-        }
-        if coupon_code is not None:
-            body["coupon_code"] = coupon_code
-        data = await self._client.request("POST", "/payments", json=body)
-        return PaymentCreateResponse.from_dict(data)
+        """Start a checkout; send the customer to ``result.checkout_url``.
+
+        ``gate``: ``card``, ``payhot``, ``crypto`` (needs ``cryptocurrency_code``, see
+        :meth:`cryptocurrencies`), ``crypto_setype`` or ``sbp``. ``type``: ``regular``,
+        ``subscription`` or ``isp``. ``quantity`` and ``renew_proxy_id`` are for ISP proxies.
+        """
+        if gate == "crypto" and not cryptocurrency_code:
+            raise ValueError('gate="crypto" needs cryptocurrency_code (see payments.cryptocurrencies(gate="crypto"))')
+        body = compact(
+            gate=gate,
+            type=type,
+            plan_id=plan_id,
+            cryptocurrency_code=cryptocurrency_code,
+            quantity=quantity,
+            auto_renew=auto_renew,
+            use_credit=use_credit,
+            renew_proxy_id=renew_proxy_id,
+            coupon_code=coupon_code,
+            attribution=attribution,
+            device_id=device_id,
+        )
+        return await self._send(Req("POST", "/payments", to_model(PaymentCreateResponse.from_dict), json=body))
 
     async def get(self, id: str) -> PaymentDetails:
-        data = await self._client.request("GET", f"/payments/{id}")
-        return PaymentDetails.from_dict(data)
+        """Details of one payment; the fields present depend on the gate (see :class:`PaymentDetails`)."""
+        return await self._send(Req("GET", f"/payments/{seg(id)}", _details))
 
-    async def check(self, id: str) -> PaymentDetails:
-        data = await self._client.request("GET", f"/payments/{id}/check")
-        return PaymentDetails.from_dict(data)
+    async def check(self, id: str) -> PaymentStatus:
+        """Current status: ``created``, ``completed``, ``failed``, ``expired``, ``refunded`` or ``disputed``."""
+        return await self._send(Req("GET", f"/payments/{seg(id)}/check", _status))
 
     async def invoice(self, id: str, *, format: str = "pdf") -> httpx.Response:
-        return await self._client.request_raw("GET", f"/payments/{id}/invoice", params={"format": format})
+        """The invoice as a raw response: ``format="pdf"`` (bytes in ``.content``) or ``"html"``."""
+        return await self._send_raw("GET", f"/payments/{seg(id)}/invoice", params={"format": format})
 
-    async def cryptocurrencies(self) -> list[Cryptocurrency]:
-        data = await self._client.request("GET", "/payments/cryptocurrencies")
-        if isinstance(data, list):
-            return [Cryptocurrency.from_dict(item) for item in data]
-        return []
+    async def cryptocurrencies(self, *, gate: str | None = None) -> ListResult[Cryptocurrency]:
+        """Coins accepted for crypto gates; ``code`` is what ``create(cryptocurrency_code=...)`` takes."""
+        return await self._send(
+            Req("GET", "/payments/cryptocurrencies", to_list(Cryptocurrency.from_dict), params=compact(gate=gate))
+        )
+
+    async def geo(self) -> dict[str, Any]:
+        """Payment methods offered to the caller's country, with per-method discounts and markups."""
+        return await self._send(Req("GET", "/payments/geo", to_raw))

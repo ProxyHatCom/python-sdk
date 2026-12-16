@@ -12,6 +12,7 @@ class SubUserGroup:
     sub_users_count: int
     created_at: str
     sub_users: list[Any] = field(default_factory=list)
+    raw: dict[str, Any] = field(default_factory=dict, repr=False)
 
     @classmethod
     def from_dict(cls, data: dict[str, Any]) -> SubUserGroup:
@@ -19,7 +20,8 @@ class SubUserGroup:
             id=data.get("id", ""),
             name=data.get("name", ""),
             description=data.get("description"),
-            sub_users_count=data.get("sub_users_count", 0),
+            sub_users_count=int(data.get("sub_users_count") or 0),
             created_at=data.get("created_at", ""),
-            sub_users=data.get("sub_users", []),
+            sub_users=data.get("sub_users") or [],
+            raw=data,
         )
