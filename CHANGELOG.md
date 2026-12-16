@@ -7,14 +7,6 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
-### Fixed
-
-- The reseller purchase example requires a saved `ORDER_KEY` so reruns after a timeout can avoid duplicate charges.
-- `sub_users.create()` rejects `traffic_limit=None`. Updates still omit it.
-- `connection_url()` skips sub-users with missing or blank proxy usernames and rejects explicit selection.
-- Both clients raise immediately when connection backoff exceeds `max_retry_wait`.
-- Analytics, location, cryptocurrency, login, registration and preferences models expose the original JSON in `.raw`.
-
 ## [0.3.0] - 2026-12-16
 
 This release lines the SDK up with the real `api.proxyhat.com/v1`. Several 0.2 methods called paths that do
@@ -127,6 +119,11 @@ These endpoints are not part of the public API, so every call failed.
 - Responses are parsed correctly whether they come as `{success, payload}` / `{success, data}` envelopes, flat
   objects or bare arrays.
 - The `User-Agent` is `proxyhat-python/<version>`.
+- The reseller purchase example requires a saved `ORDER_KEY` so reruns after a timeout can avoid duplicate charges.
+- `sub_users.create()` rejects `traffic_limit=None`. Updates still omit it.
+- `connection_url()` skips sub-users with missing or blank proxy usernames and rejects explicit selection.
+- Both clients raise immediately when connection backoff exceeds `max_retry_wait`.
+- Analytics, location, cryptocurrency, login, registration and preferences models expose the original JSON in `.raw`.
 
 ## [0.2.2] - 2026-07-14
 
