@@ -24,7 +24,7 @@ class SubUser:
     sub_user_group_id: str | None
     created_at: str
     # Gateway password: present on list/get, masked for suspended/deleting sub-users.
-    proxy_password: str | None = None
+    proxy_password: str | None = field(default=None, repr=False)
     # ISO timestamp when the sub-user was suspended (traffic overage), else None.
     suspended_at: str | None = None
     # Usage from analytics up to yesterday (bytes); only on list().

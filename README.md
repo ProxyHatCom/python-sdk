@@ -13,7 +13,7 @@ automatic retries for safe requests.
 pip install proxyhat
 ```
 
-Python 3.10+. The only dependency is [httpx](https://www.python-httpx.org/).
+Python 3.10+. The only dependency is [httpx](https://www.python-httpx.org/) 0.28 or later.
 
 ## Authentication
 
@@ -145,6 +145,9 @@ HTML page from a proxy in between). The request may have taken effect, so do not
 client = ProxyHat(timeout=30.0, max_retries=2, max_retry_wait=60.0)
 ```
 
+Requests containing `twofa_code` are never retried because a one-time code can only be used once.
+For other requests, the following rules apply.
+
 - **429** is retried on any method, waiting `Retry-After` seconds. If the server asks for more
   than `max_retry_wait` (60 s by default), the SDK does not sleep: it raises `RateLimitError` at
   once with `e.retry_after` set, so you can schedule the retry yourself.
@@ -190,13 +193,14 @@ build_connection_url(username="user-abc", password="secret", country="gb", mode=
 - `protocol="http"` is the default. `protocol="socks5"` produces a `socks5h://` URL, so DNS is
   resolved at the proxy (no DNS leak). httpx needs `pip install "httpx[socks]"` for SOCKS.
 - Targeting: `country`, `region`, `city`, `isp`, `connection_type="mobile"`, `ipv4_only=True`.
+  Use letters A–Z, digits and underscores for country, region, city and ISP codes (spaces become underscores, so `"New York"` is `new_york`).
   The username always carries `-country-<code>`, `any` when you pass none.
 - **A city needs its region**: `city=` without `region=` raises `ValueError` (the gateway cannot
   resolve it). Find codes with `client.locations.regions(country_code="us")` and
   `client.locations.cities(country_code="us", region_code="california")`.
 - Sessions: `mode="rotating"` (default, new IP per request), `"sticky"` (same IP for `ttl`, default
   `30m`) or `"norotate"` (same IP until you change `session_id`). Pass `session_id` (8–32 hex) to
-  reuse a session; otherwise a random one is made.
+  reuse a session. Otherwise a random one is made. Sticky TTLs must be positive.
 - `filter`: `high`, `high-speed-fast`, `medium` or `medium-speed-fast`. **The SDK adds no
   `filter-*` token unless you pass one**, so the gateway default applies; the SDK never changes
   your traffic quality behind your back.
@@ -260,10 +264,14 @@ d = client.proxy_descriptors.create(
     sub_user_uuid=user.uuid, protocol="socks5",
     country="us", region="texas", city="dallas",
     connection_type="mobile", ipv4_only=True,
-    mode="sticky", ttl="1h", filter="high",
+    mode="sticky", ttl="30m", filter="filter-high",
 )
 print(d.url)
 ```
+
+For sticky sessions, use `ttl="30m"`, `ttl="12h"` or `ttl_seconds` (60–86400).
+The descriptor accepts `filter-high`, `filter-high-speed-fast`, `filter-medium` (default),
+`filter-medium-speed-fast` and `none`.
 
 ### Analytics — `client.analytics`
 
@@ -278,7 +286,8 @@ client.analytics.requests_total(period=1)
 top = client.analytics.domain_breakdown(period=2, limit=50, timezone="Europe/Berlin")
 ```
 
-Every call also accepts `agent=` (filter by user agent) and `timezone=`.
+Every call also accepts `timezone=` and `agent=`. Use `agent=` to filter by connection scope
+(`"you"`, `"client:<uuid>"` or `"key:<id>"`).
 
 ### Locations — `client.locations`
 
@@ -401,6 +410,9 @@ client.profile.delete_api_key(new.id)
 client.coupons.validate("SPRING", plan_id="starter")
 client.coupons.redeem("FREE-1GB")
 ```
+
+When creating or regenerating a key with the `reseller` ability, pass `current_password=`.
+If 2FA is enabled, also pass `twofa_code=`.
 
 `auth.login()` / `auth.register()` exist for completeness; with an API key you do not need them.
 

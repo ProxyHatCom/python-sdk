@@ -45,7 +45,10 @@ _TTL = re.compile(r"^(?=\d)(\d+h)?(\d+m)?(\d+s)?$")
 
 
 def _slug(value: str) -> str:
-    return "_".join(value.strip().lower().split())
+    code = "_".join(value.strip().lower().split())
+    if not re.fullmatch(r"[a-z0-9_]+", code):
+        raise ValueError(f"Invalid targeting code {value!r}: use letters a-z, digits and underscores")
+    return code
 
 
 def _is_set(value: str | None) -> bool:
@@ -104,6 +107,8 @@ def build_proxy_username(
     Raises :class:`ValueError` for a city without a region (the gateway cannot resolve
     it), an unknown filter, a malformed session id or TTL, or a TTL with ``norotate``.
     """
+    if ttl is not None and not isinstance(ttl, str):
+        raise ValueError("ttl must be a positive duration such as '30m'")
     legacy_ttl = _legacy_sticky(sticky)
     if legacy_ttl is not None:
         mode = mode or "sticky"
@@ -139,8 +144,8 @@ def build_proxy_username(
         parts += ["sid", sid.lower()]
         if mode == "sticky":
             dur = (ttl or DEFAULT_STICKY_TTL).strip().lower()
-            if not _TTL.match(dur):
-                raise ValueError(f"ttl must look like '30m', '12h' or '1h30m', got {ttl!r}")
+            if not _TTL.fullmatch(dur) or not re.search("[1-9]", dur):
+                raise ValueError(f"ttl must be positive and look like '30m', '12h' or '1h30m', got {ttl!r}")
             parts += ["ttl", dur]
         elif ttl:
             raise ValueError("mode='norotate' takes no ttl: the IP is kept until you change session_id.")

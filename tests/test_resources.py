@@ -41,8 +41,8 @@ def test_sub_user_get(client, mock_api):
 
 def test_analytics_is_post_with_int_period(client, mock_api):
     route = mock_api.post("/traffic/period-total").respond(200, json={"total": 10, "previous": 5})
-    total = client.analytics.traffic_total(period=2, user="u1")
-    assert _body(route) == {"period": 2, "user": "u1"}
+    total = client.analytics.traffic_total(period=2, user="u1", agent="key:7")
+    assert _body(route) == {"period": 2, "user": "u1", "agent": "key:7"}
     assert total.total == 10
 
 
@@ -61,14 +61,14 @@ def test_payments_list_keeps_money_strings(client, mock_api):
     row = {
         "id": "p1",
         "status": "completed",
-        "total_price": "$12.50",
-        "amount_charged": "$10.00",
+        "total_price": "$1,234.56",
+        "amount_charged": "$1,232.06",
         "credit_applied": "$2.50",
         "amount_traffic": 5,
     }
     mock_api.get("/payments").respond(200, json={"success": True, "data": [row]})
     (payment,) = client.payments.list()
-    assert payment.total_price == "$12.50" and payment.amount_traffic == 5
+    assert payment.total_price == "$1,234.56" and payment.amount_traffic == 5
 
 
 def test_payment_details_and_check(client, mock_api):
@@ -112,3 +112,54 @@ def test_gen_async_is_up_to_date():
         [sys.executable, str(ROOT / "scripts" / "gen_async.py"), "--check"], capture_output=True, text=True
     )
     assert result.returncode == 0, result.stdout + result.stderr
+
+
+def test_api_key_credentials(client, mock_api):
+    payload = {"id": 7, "plain_text_token": "secret"}
+    create = mock_api.post("/profile/api-keys").respond(200, json=payload)
+    regenerate = mock_api.post("/profile/api-keys/7/regenerate").respond(200, json=payload)
+    credentials = {"current_password": "password", "twofa_code": "012345"}
+    key = client.profile.create_api_key(abilities=["reseller"], **credentials)
+    assert _body(create) == {"abilities": ["reseller"], **credentials}
+    assert key.plain_text_token == "secret" and "secret" not in repr(key)
+    client.profile.regenerate_api_key(key.id, **credentials)
+    assert _body(regenerate) == credentials
+
+
+def test_api_key_omits_unused_credentials(client, mock_api):
+    create = mock_api.post("/profile/api-keys").respond(200, json={"id": 7})
+    regenerate = mock_api.post("/profile/api-keys/7/regenerate").respond(200, json={"id": 7})
+    client.profile.create_api_key(name="ci")
+    assert _body(create) == {"name": "ci"}
+    client.profile.regenerate_api_key(7, current_password="password")
+    assert _body(regenerate) == {"current_password": "password"}
+
+
+def test_descriptor_sticky_session(client, mock_api):
+    payload = {"password": "secret", "url": "socks5h://user:secret@host:1080"}
+    route = mock_api.post("/proxy-descriptors").respond(200, json={"success": True, "payload": payload})
+    descriptor = client.proxy_descriptors.create(sub_user_uuid="u1", mode="sticky", ttl="30m", filter="filter-high")
+    assert _body(route)["session"] == {"mode": "sticky", "ttl": "30m"}
+    assert _body(route)["filter"] == "filter-high"
+    assert descriptor.url == payload["url"] and "secret" not in repr(descriptor)
+
+
+def test_expired_isp_proxy(client, mock_api):
+    body = {"success": False, "payload": None, "error_code": "proxy_expired"}
+    mock_api.post("/isp-proxies/p1/test").respond(200, json=body)
+    with pytest.raises(proxyhat.APIError) as exc:
+        client.isp_proxies.test("p1")
+    assert exc.value.code == "proxy_expired"
+    assert exc.value.status_code == 200 and exc.value.body == body
+
+
+def test_isp_proxy_test_success(client, mock_api):
+    body = {"success": True, "payload": {"latency": 42}}
+    mock_api.post("/isp-proxies/p1/test").respond(200, json=body)
+    assert client.isp_proxies.test("p1") == body["payload"]
+
+
+def test_topup_payment_url(client, mock_api):
+    payload = {"payment_url": "https://example.com/invoice"}
+    mock_api.post("/reseller/topups").respond(200, json={"success": True, "payload": payload})
+    assert client.reseller.topups.create(10).payment_url == payload["payment_url"]

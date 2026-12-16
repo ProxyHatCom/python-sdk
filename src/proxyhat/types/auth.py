@@ -7,7 +7,7 @@ from typing import Any
 @dataclass
 class RegisterResponse:
     message: str
-    access_token: str
+    access_token: str = field(repr=False)
     token_type: str
 
     @classmethod
@@ -21,7 +21,7 @@ class RegisterResponse:
 
 @dataclass
 class LoginResponse:
-    access_token: str
+    access_token: str = field(repr=False)
     token_type: str
 
     @classmethod

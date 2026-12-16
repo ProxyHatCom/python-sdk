@@ -27,7 +27,7 @@ class APIKey:
 
     id: int | str
     name: str | None
-    plain_text_token: str | None = None
+    plain_text_token: str | None = field(default=None, repr=False)
     created_at: str | None = None
     last_used_at: str | None = None
     expires_at: str | None = None

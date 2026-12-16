@@ -141,3 +141,28 @@ def test_connection_url_from_client(client, mock_api):
     mock_api.get("/sub-users").respond(200, json=[_sub().raw])
     url = client.connection_url(protocol="socks5", country="us", region="texas", city="dallas")
     assert url == "socks5h://user-1-country-us-region-texas-city-dallas:pw@gate.proxyhat.com:1080"
+
+
+@pytest.mark.parametrize(
+    "target", [{"country": "us-isp-x"}, {"region": "a/b"}, {"region": "ca", "city": "new-york"}, {"isp": "ü"}]
+)
+def test_invalid_targeting_codes(target):
+    with pytest.raises(ValueError, match="targeting code"):
+        build_proxy_username("u", **target)
+
+
+def test_spaces_in_targeting_codes_become_underscores():
+    assert "-city-new_york" in build_proxy_username("u", country="us", region="ny", city=" New York ")
+
+
+@pytest.mark.parametrize("ttl", ["0s", "0h00m0s", "0", 0])
+def test_zero_ttl(ttl):
+    with pytest.raises(ValueError, match="ttl"):
+        build_proxy_username("u", ttl=ttl)
+
+
+def test_httpx_accepts_socks5h_url():
+    import httpx
+
+    url = build_connection_url(username="u", password="p", protocol="socks5")
+    assert httpx.Proxy(url).url.scheme == "socks5h"
