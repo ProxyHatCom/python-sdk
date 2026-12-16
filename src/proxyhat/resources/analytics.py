@@ -1,140 +1,156 @@
+"""Traffic and request analytics. All five endpoints are POST with a JSON body.
+
+``period`` is an int: ``1`` = last 24 h (hourly points), ``2`` = 7 days, ``3`` = 30 days,
+``4`` = 90 days (daily points). ``user`` is a sub-user uuid (default: all sub-users).
+``agent`` narrows to one caller: ``"you"``, ``"client:<uuid>"`` or ``"key:<api-key-id>"``.
+Traffic values are bytes.
+"""
+
 from __future__ import annotations
 
-from typing import TYPE_CHECKING, Any
+from typing import Any
 
+from proxyhat._resource import AsyncResource, Req, SyncResource, compact, to_model
 from proxyhat.types.analytics import DomainBreakdownResponse, TimeSeriesResponse, TotalResponse
 
-if TYPE_CHECKING:
-    from proxyhat.async_client import AsyncProxyHat
-    from proxyhat.client import ProxyHat
+PERIOD_24H = 1
+PERIOD_7D = 2
+PERIOD_30D = 3
+PERIOD_90D = 4
 
 
-def _analytics_body(
-    period: str = "24h",
-    start_date: str | None = None,
-    end_date: str | None = None,
-) -> dict[str, Any]:
-    body: dict[str, Any] = {"period": period}
-    body["start_date"] = start_date
-    body["end_date"] = end_date
-    return body
+def _body(period: int, user: str | None, agent: str | None, timezone: str | None, **extra: Any) -> dict[str, Any]:
+    if isinstance(period, bool) or not isinstance(period, int) or not 1 <= period <= 4:
+        raise ValueError("period is an int: 1 = 24h, 2 = 7d, 3 = 30d, 4 = 90d")
+    return compact(period=period, user=user, agent=agent, timezone=timezone, **extra)
 
 
-class AnalyticsResource:
-    def __init__(self, client: ProxyHat) -> None:
-        self._client = client
-
+class AnalyticsResource(SyncResource):
     def traffic(
         self,
         *,
-        period: str = "24h",
-        start_date: str | None = None,
-        end_date: str | None = None,
+        period: int = PERIOD_24H,
+        user: str | None = None,
+        agent: str | None = None,
+        timezone: str | None = None,
     ) -> TimeSeriesResponse:
-        body = _analytics_body(period, start_date, end_date)
-        data = self._client.request("POST", "/traffic", json=body)
-        return TimeSeriesResponse.from_dict(data)
+        """Bytes per hour (period 1) or per day."""
+        body = _body(period, user, agent, timezone)
+        return self._send(Req("POST", "/traffic", to_model(TimeSeriesResponse.from_dict), json=body))
 
     def traffic_total(
         self,
         *,
-        period: str = "24h",
-        start_date: str | None = None,
-        end_date: str | None = None,
+        period: int = PERIOD_24H,
+        user: str | None = None,
+        agent: str | None = None,
+        timezone: str | None = None,
     ) -> TotalResponse:
-        body = _analytics_body(period, start_date, end_date)
-        data = self._client.request("POST", "/traffic/period-total", json=body)
-        return TotalResponse.from_dict(data)
+        """Total bytes in the period and in the period before it."""
+        body = _body(period, user, agent, timezone)
+        return self._send(Req("POST", "/traffic/period-total", to_model(TotalResponse.from_dict), json=body))
 
     def requests(
         self,
         *,
-        period: str = "24h",
-        start_date: str | None = None,
-        end_date: str | None = None,
+        period: int = PERIOD_24H,
+        user: str | None = None,
+        agent: str | None = None,
+        timezone: str | None = None,
     ) -> TimeSeriesResponse:
-        body = _analytics_body(period, start_date, end_date)
-        data = self._client.request("POST", "/requests", json=body)
-        return TimeSeriesResponse.from_dict(data)
+        """Request count per hour (period 1) or per day."""
+        body = _body(period, user, agent, timezone)
+        return self._send(Req("POST", "/requests", to_model(TimeSeriesResponse.from_dict), json=body))
 
     def requests_total(
         self,
         *,
-        period: str = "24h",
-        start_date: str | None = None,
-        end_date: str | None = None,
+        period: int = PERIOD_24H,
+        user: str | None = None,
+        agent: str | None = None,
+        timezone: str | None = None,
     ) -> TotalResponse:
-        body = _analytics_body(period, start_date, end_date)
-        data = self._client.request("POST", "/requests/period-total", json=body)
-        return TotalResponse.from_dict(data)
+        """Total requests in the period and in the period before it."""
+        body = _body(period, user, agent, timezone)
+        return self._send(Req("POST", "/requests/period-total", to_model(TotalResponse.from_dict), json=body))
 
     def domain_breakdown(
         self,
         *,
-        period: str = "24h",
-        start_date: str | None = None,
-        end_date: str | None = None,
+        period: int = PERIOD_24H,
+        user: str | None = None,
+        agent: str | None = None,
+        timezone: str | None = None,
+        limit: int | None = None,
     ) -> DomainBreakdownResponse:
-        body = _analytics_body(period, start_date, end_date)
-        data = self._client.request("POST", "/domain-breakdown", json=body)
-        return DomainBreakdownResponse.from_dict(data)
+        """Bytes and requests per target domain; ``limit`` 1-500."""
+        body = _body(period, user, agent, timezone, limit=limit)
+        return self._send(Req("POST", "/domain-breakdown", to_model(DomainBreakdownResponse.from_dict), json=body))
 
 
-class AsyncAnalyticsResource:
-    def __init__(self, client: AsyncProxyHat) -> None:
-        self._client = client
+# --- async twins: generated by scripts/gen_async.py, do not edit below ---
 
+
+class AsyncAnalyticsResource(AsyncResource):
     async def traffic(
         self,
         *,
-        period: str = "24h",
-        start_date: str | None = None,
-        end_date: str | None = None,
+        period: int = PERIOD_24H,
+        user: str | None = None,
+        agent: str | None = None,
+        timezone: str | None = None,
     ) -> TimeSeriesResponse:
-        body = _analytics_body(period, start_date, end_date)
-        data = await self._client.request("POST", "/traffic", json=body)
-        return TimeSeriesResponse.from_dict(data)
+        """Bytes per hour (period 1) or per day."""
+        body = _body(period, user, agent, timezone)
+        return await self._send(Req("POST", "/traffic", to_model(TimeSeriesResponse.from_dict), json=body))
 
     async def traffic_total(
         self,
         *,
-        period: str = "24h",
-        start_date: str | None = None,
-        end_date: str | None = None,
+        period: int = PERIOD_24H,
+        user: str | None = None,
+        agent: str | None = None,
+        timezone: str | None = None,
     ) -> TotalResponse:
-        body = _analytics_body(period, start_date, end_date)
-        data = await self._client.request("POST", "/traffic/period-total", json=body)
-        return TotalResponse.from_dict(data)
+        """Total bytes in the period and in the period before it."""
+        body = _body(period, user, agent, timezone)
+        return await self._send(Req("POST", "/traffic/period-total", to_model(TotalResponse.from_dict), json=body))
 
     async def requests(
         self,
         *,
-        period: str = "24h",
-        start_date: str | None = None,
-        end_date: str | None = None,
+        period: int = PERIOD_24H,
+        user: str | None = None,
+        agent: str | None = None,
+        timezone: str | None = None,
     ) -> TimeSeriesResponse:
-        body = _analytics_body(period, start_date, end_date)
-        data = await self._client.request("POST", "/requests", json=body)
-        return TimeSeriesResponse.from_dict(data)
+        """Request count per hour (period 1) or per day."""
+        body = _body(period, user, agent, timezone)
+        return await self._send(Req("POST", "/requests", to_model(TimeSeriesResponse.from_dict), json=body))
 
     async def requests_total(
         self,
         *,
-        period: str = "24h",
-        start_date: str | None = None,
-        end_date: str | None = None,
+        period: int = PERIOD_24H,
+        user: str | None = None,
+        agent: str | None = None,
+        timezone: str | None = None,
     ) -> TotalResponse:
-        body = _analytics_body(period, start_date, end_date)
-        data = await self._client.request("POST", "/requests/period-total", json=body)
-        return TotalResponse.from_dict(data)
+        """Total requests in the period and in the period before it."""
+        body = _body(period, user, agent, timezone)
+        return await self._send(Req("POST", "/requests/period-total", to_model(TotalResponse.from_dict), json=body))
 
     async def domain_breakdown(
         self,
         *,
-        period: str = "24h",
-        start_date: str | None = None,
-        end_date: str | None = None,
+        period: int = PERIOD_24H,
+        user: str | None = None,
+        agent: str | None = None,
+        timezone: str | None = None,
+        limit: int | None = None,
     ) -> DomainBreakdownResponse:
-        body = _analytics_body(period, start_date, end_date)
-        data = await self._client.request("POST", "/domain-breakdown", json=body)
-        return DomainBreakdownResponse.from_dict(data)
+        """Bytes and requests per target domain; ``limit`` 1-500."""
+        body = _body(period, user, agent, timezone, limit=limit)
+        return await self._send(
+            Req("POST", "/domain-breakdown", to_model(DomainBreakdownResponse.from_dict), json=body)
+        )

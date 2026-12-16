@@ -1,155 +1,101 @@
+"""Account auth: register, log in for a bearer token, read the current user, log out.
+
+Most integrations never call these: create an API key in the dashboard and pass it as
+``ProxyHat(api_key=...)``. ``login`` returns a personal access token you can use the same way.
+"""
+
 from __future__ import annotations
 
-from typing import TYPE_CHECKING, Any
-
-from proxyhat.types.auth import LoginResponse, RegisterResponse, SocialAccount, SupportedProvider, User
-
-if TYPE_CHECKING:
-    from proxyhat.async_client import AsyncProxyHat
-    from proxyhat.client import ProxyHat
+from proxyhat._resource import AsyncResource, Req, SyncResource, compact, to_model, to_none
+from proxyhat.types.auth import LoginResponse, RegisterResponse, User
 
 
-class AuthResource:
-    def __init__(self, client: ProxyHat) -> None:
-        self._client = client
-
+class AuthResource(SyncResource):
     def register(
         self,
         *,
-        name: str,
         email: str,
         password: str,
-        password_confirmation: str,
+        password_confirmation: str | None = None,
+        name: str | None = None,
         referral_code: str | None = None,
+        terms_accepted: bool | None = None,
+        cf_turnstile_token: str | None = None,
         utm_source: str | None = None,
         utm_medium: str | None = None,
         utm_campaign: str | None = None,
     ) -> RegisterResponse:
-        body: dict[str, Any] = {
-            "name": name,
-            "email": email,
-            "password": password,
-            "password_confirmation": password_confirmation,
-        }
-        if referral_code is not None:
-            body["referral_code"] = referral_code
-        if utm_source is not None:
-            body["utm_source"] = utm_source
-        if utm_medium is not None:
-            body["utm_medium"] = utm_medium
-        if utm_campaign is not None:
-            body["utm_campaign"] = utm_campaign
+        """Create an account. The server may require ``terms_accepted`` and a Turnstile token."""
+        body = compact(
+            name=name,
+            email=email,
+            password=password,
+            password_confirmation=password if password_confirmation is None else password_confirmation,
+            referral_code=referral_code,
+            terms_accepted=terms_accepted,
+            cf_turnstile_token=cf_turnstile_token,
+            utm_source=utm_source,
+            utm_medium=utm_medium,
+            utm_campaign=utm_campaign,
+        )
+        return self._send(Req("POST", "/auth/register", to_model(RegisterResponse.from_dict), json=body))
 
-        data = self._client.request("POST", "/auth/register", json=body)
-        return RegisterResponse.from_dict(data)
-
-    def login(
-        self,
-        *,
-        email: str,
-        password: str,
-        twofa_code: str | None = None,
-    ) -> LoginResponse:
-        body: dict[str, Any] = {"email": email, "password": password}
-        if twofa_code is not None:
-            body["twofa_code"] = twofa_code
-        data = self._client.request("POST", "/auth/login", json=body)
-        return LoginResponse.from_dict(data)
+    def login(self, *, email: str, password: str, twofa_code: str | None = None) -> LoginResponse:
+        """Exchange email + password for a bearer token. With 2FA on, a 403 ``requires_2fa`` asks for ``twofa_code``."""
+        body = compact(email=email, password=password, twofa_code=twofa_code)
+        return self._send(Req("POST", "/auth/login", to_model(LoginResponse.from_dict), json=body))
 
     def user(self) -> User:
-        data = self._client.request("GET", "/auth/user")
-        return User.from_dict(data)
+        """The account behind the token, with balances in bytes under ``user.traffic``."""
+        return self._send(Req("GET", "/auth/user", to_model(User.from_dict)))
 
     def logout(self) -> None:
-        self._client.request("POST", "/auth/logout")
-
-    def supported_providers(self) -> list[SupportedProvider]:
-        data = self._client.request("GET", "/auth/supported-providers")
-        if isinstance(data, list):
-            return [SupportedProvider.from_dict(item) for item in data]
-        return []
-
-    def social_accounts(self) -> list[SocialAccount]:
-        data = self._client.request("GET", "/auth/social-accounts")
-        if isinstance(data, list):
-            return [SocialAccount.from_dict(item) for item in data]
-        return []
-
-    def disconnect_social(self, provider: str) -> None:
-        self._client.request("DELETE", f"/auth/social-accounts/{provider}")
-
-    def oauth_redirect(self, provider: str) -> Any:
-        return self._client.request("GET", f"/auth/{provider}/redirect")
+        """Revoke the token this client is using."""
+        return self._send(Req("POST", "/auth/logout", to_none))
 
 
-class AsyncAuthResource:
-    def __init__(self, client: AsyncProxyHat) -> None:
-        self._client = client
+# --- async twins: generated by scripts/gen_async.py, do not edit below ---
 
+
+class AsyncAuthResource(AsyncResource):
     async def register(
         self,
         *,
-        name: str,
         email: str,
         password: str,
-        password_confirmation: str,
+        password_confirmation: str | None = None,
+        name: str | None = None,
         referral_code: str | None = None,
+        terms_accepted: bool | None = None,
+        cf_turnstile_token: str | None = None,
         utm_source: str | None = None,
         utm_medium: str | None = None,
         utm_campaign: str | None = None,
     ) -> RegisterResponse:
-        body: dict[str, Any] = {
-            "name": name,
-            "email": email,
-            "password": password,
-            "password_confirmation": password_confirmation,
-        }
-        if referral_code is not None:
-            body["referral_code"] = referral_code
-        if utm_source is not None:
-            body["utm_source"] = utm_source
-        if utm_medium is not None:
-            body["utm_medium"] = utm_medium
-        if utm_campaign is not None:
-            body["utm_campaign"] = utm_campaign
+        """Create an account. The server may require ``terms_accepted`` and a Turnstile token."""
+        body = compact(
+            name=name,
+            email=email,
+            password=password,
+            password_confirmation=password if password_confirmation is None else password_confirmation,
+            referral_code=referral_code,
+            terms_accepted=terms_accepted,
+            cf_turnstile_token=cf_turnstile_token,
+            utm_source=utm_source,
+            utm_medium=utm_medium,
+            utm_campaign=utm_campaign,
+        )
+        return await self._send(Req("POST", "/auth/register", to_model(RegisterResponse.from_dict), json=body))
 
-        data = await self._client.request("POST", "/auth/register", json=body)
-        return RegisterResponse.from_dict(data)
-
-    async def login(
-        self,
-        *,
-        email: str,
-        password: str,
-        twofa_code: str | None = None,
-    ) -> LoginResponse:
-        body: dict[str, Any] = {"email": email, "password": password}
-        if twofa_code is not None:
-            body["twofa_code"] = twofa_code
-        data = await self._client.request("POST", "/auth/login", json=body)
-        return LoginResponse.from_dict(data)
+    async def login(self, *, email: str, password: str, twofa_code: str | None = None) -> LoginResponse:
+        """Exchange email + password for a bearer token. With 2FA on, a 403 ``requires_2fa`` asks for ``twofa_code``."""
+        body = compact(email=email, password=password, twofa_code=twofa_code)
+        return await self._send(Req("POST", "/auth/login", to_model(LoginResponse.from_dict), json=body))
 
     async def user(self) -> User:
-        data = await self._client.request("GET", "/auth/user")
-        return User.from_dict(data)
+        """The account behind the token, with balances in bytes under ``user.traffic``."""
+        return await self._send(Req("GET", "/auth/user", to_model(User.from_dict)))
 
     async def logout(self) -> None:
-        await self._client.request("POST", "/auth/logout")
-
-    async def supported_providers(self) -> list[SupportedProvider]:
-        data = await self._client.request("GET", "/auth/supported-providers")
-        if isinstance(data, list):
-            return [SupportedProvider.from_dict(item) for item in data]
-        return []
-
-    async def social_accounts(self) -> list[SocialAccount]:
-        data = await self._client.request("GET", "/auth/social-accounts")
-        if isinstance(data, list):
-            return [SocialAccount.from_dict(item) for item in data]
-        return []
-
-    async def disconnect_social(self, provider: str) -> None:
-        await self._client.request("DELETE", f"/auth/social-accounts/{provider}")
-
-    async def oauth_redirect(self, provider: str) -> Any:
-        return await self._client.request("GET", f"/auth/{provider}/redirect")
+        """Revoke the token this client is using."""
+        return await self._send(Req("POST", "/auth/logout", to_none))

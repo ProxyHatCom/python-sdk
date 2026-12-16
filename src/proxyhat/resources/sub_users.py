@@ -1,171 +1,192 @@
+"""Sub-users: the proxy credentials your traffic runs through.
+
+Every sub-user is traffic-capped. ``traffic_limit`` is bytes (``proxyhat.gb(5)``); ``0`` means
+the sub-user is cut off, not unlimited. The cap is reserved from your balance.
+"""
+
 from __future__ import annotations
 
-from typing import TYPE_CHECKING, Any
+from typing import Any
 
-from proxyhat.types.sub_user import BulkDeleteResponse, ResetUsageResponse, SubUser
-
-if TYPE_CHECKING:
-    from proxyhat.async_client import AsyncProxyHat
-    from proxyhat.client import ProxyHat
+from proxyhat._resource import AsyncResource, ListResult, Req, SyncResource, compact, seg, to_list, to_model
+from proxyhat.types.sub_user import BulkDeleteResponse, SubUser
+from proxyhat.units import as_bytes
 
 
-class SubUsersResource:
-    def __init__(self, client: ProxyHat) -> None:
-        self._client = client
+def _sub_users(body: Any) -> list[SubUser]:
+    return list(to_list(SubUser.from_dict)(body))
 
-    def list(self) -> list[SubUser]:
-        data = self._client.request("GET", "/sub-users")
-        if isinstance(data, list):
-            return [SubUser.from_dict(item) for item in data]
-        return []
+
+class SubUsersResource(SyncResource):
+    def list(self, *, uuid: str | None = None) -> ListResult[SubUser]:
+        """All your sub-users; ``meta`` carries the account traffic totals.
+
+        ``uuid`` narrows the list to one sub-user (works on every API version).
+        """
+        return self._send(Req("GET", "/sub-users", to_list(SubUser.from_dict), params=compact(uuid=uuid)))
+
+    def get(self, uuid: str) -> SubUser:
+        """One sub-user by uuid (``GET /sub-users/{uuid}``)."""
+        return self._send(Req("GET", f"/sub-users/{seg(uuid)}", to_model(SubUser.from_dict)))
 
     def create(
         self,
         *,
         proxy_password: str,
-        is_traffic_limited: bool = False,
-        traffic_limit: str | None = None,
+        traffic_limit: int,
         name: str | None = None,
         notes: str | None = None,
         sub_user_group_id: str | None = None,
+        twofa_code: str | None = None,
     ) -> SubUser:
-        body: dict[str, Any] = {
-            "proxy_password": proxy_password,
-            "is_traffic_limited": is_traffic_limited,
-        }
-        if traffic_limit is not None:
-            body["traffic_limit"] = traffic_limit
-        if name is not None:
-            body["name"] = name
-        if notes is not None:
-            body["notes"] = notes
-        if sub_user_group_id is not None:
-            body["sub_user_group_id"] = sub_user_group_id
+        """Create a sub-user.
 
-        data = self._client.request("POST", "/sub-users", json=body)
-        return SubUser.from_dict(data)
-
-    def get(self, id: str) -> SubUser:
-        data = self._client.request("GET", f"/sub-users/{id}")
-        return SubUser.from_dict(data)
+        ``proxy_password``: 9-40 letters and digits. ``traffic_limit``: the cap in bytes,
+        reserved from your balance; ``0`` creates a sub-user that cannot pass traffic.
+        """
+        if traffic_limit is None:
+            raise TypeError("traffic_limit is required in bytes")
+        body = compact(
+            proxy_password=proxy_password,
+            traffic_limit=as_bytes("traffic_limit", traffic_limit),
+            name=name,
+            notes=notes,
+            sub_user_group_id=sub_user_group_id,
+            twofa_code=twofa_code,
+        )
+        return self._send(Req("POST", "/sub-users", to_model(SubUser.from_dict), json=body))
 
     def update(
         self,
-        id: str,
+        uuid: str,
         *,
         proxy_password: str | None = None,
-        is_traffic_limited: bool | None = None,
-        traffic_limit: str | None = None,
+        traffic_limit: int | None = None,
         name: str | None = None,
         notes: str | None = None,
+        sub_user_group_id: str | None = None,
+        twofa_code: str | None = None,
     ) -> SubUser:
-        body: dict[str, Any] = {}
-        if proxy_password is not None:
-            body["proxy_password"] = proxy_password
-        if is_traffic_limited is not None:
-            body["is_traffic_limited"] = is_traffic_limited
-        if traffic_limit is not None:
-            body["traffic_limit"] = traffic_limit
-        if name is not None:
-            body["name"] = name
-        if notes is not None:
-            body["notes"] = notes
+        """Change a sub-user. Only the arguments you pass are sent.
 
-        data = self._client.request("PUT", f"/sub-users/{id}", json=body)
-        return SubUser.from_dict(data)
+        A ``traffic_limit`` below the traffic already used is refused (422).
+        """
+        body = compact(
+            uuid=uuid,
+            proxy_password=proxy_password,
+            traffic_limit=as_bytes("traffic_limit", traffic_limit),
+            name=name,
+            notes=notes,
+            sub_user_group_id=sub_user_group_id,
+            twofa_code=twofa_code,
+        )
+        return self._send(Req("PUT", f"/sub-users/{seg(uuid)}", to_model(SubUser.from_dict), json=body))
 
-    def delete(self, id: str) -> None:
-        self._client.request("DELETE", f"/sub-users/{id}")
+    def delete(self, uuid: str, *, twofa_code: str | None = None) -> Any:
+        """Delete a sub-user; its unused cap goes back to your balance."""
+        return self._send(Req("DELETE", f"/sub-users/{seg(uuid)}", json=compact(uuid=uuid, twofa_code=twofa_code)))
 
-    def reset_usage(self, ids: list[str]) -> ResetUsageResponse:
-        data = self._client.request("POST", "/sub-users/reset/usage", json={"ids": ids})
-        return ResetUsageResponse.from_dict(data)
+    def reset_usage(self, ids: list[str]) -> list[SubUser]:
+        """Zero ``used_traffic`` on the given sub-users (uuids)."""
+        return self._send(Req("POST", "/sub-users/reset-usage", _sub_users, json={"ids": ids}))
 
-    def bulk_delete(self, ids: list[str]) -> BulkDeleteResponse:
-        data = self._client.request("POST", "/sub-users/bulk-delete", json={"ids": ids})
-        return BulkDeleteResponse.from_dict(data)
+    def bulk_delete(self, ids: list[str], *, twofa_code: str | None = None) -> BulkDeleteResponse:
+        """Delete several sub-users; the result lists which uuids were deleted, skipped or failed."""
+        body = compact(ids=ids, twofa_code=twofa_code)
+        return self._send(Req("POST", "/sub-users/bulk-delete", to_model(BulkDeleteResponse.from_dict), json=body))
 
-    def bulk_move_to_group(self, ids: list[str], group_id: str | None = None) -> Any:
-        return self._client.request("POST", "/sub-users/bulk-move-to-group", json={"ids": ids, "group_id": group_id})
+    def bulk_move_to_group(self, ids: list[str], sub_user_group_id: str | None) -> list[SubUser]:
+        """Move sub-users into a group, or out of any group with ``sub_user_group_id=None``."""
+        body = {"ids": ids, "sub_user_group_id": sub_user_group_id}
+        return self._send(Req("POST", "/sub-users/bulk-move-to-group", _sub_users, json=body))
 
 
-class AsyncSubUsersResource:
-    def __init__(self, client: AsyncProxyHat) -> None:
-        self._client = client
+# --- async twins: generated by scripts/gen_async.py, do not edit below ---
 
-    async def list(self) -> list[SubUser]:
-        data = await self._client.request("GET", "/sub-users")
-        if isinstance(data, list):
-            return [SubUser.from_dict(item) for item in data]
-        return []
+
+class AsyncSubUsersResource(AsyncResource):
+    async def list(self, *, uuid: str | None = None) -> ListResult[SubUser]:
+        """All your sub-users; ``meta`` carries the account traffic totals.
+
+        ``uuid`` narrows the list to one sub-user (works on every API version).
+        """
+        return await self._send(Req("GET", "/sub-users", to_list(SubUser.from_dict), params=compact(uuid=uuid)))
+
+    async def get(self, uuid: str) -> SubUser:
+        """One sub-user by uuid (``GET /sub-users/{uuid}``)."""
+        return await self._send(Req("GET", f"/sub-users/{seg(uuid)}", to_model(SubUser.from_dict)))
 
     async def create(
         self,
         *,
         proxy_password: str,
-        is_traffic_limited: bool = False,
-        traffic_limit: str | None = None,
+        traffic_limit: int,
         name: str | None = None,
         notes: str | None = None,
         sub_user_group_id: str | None = None,
+        twofa_code: str | None = None,
     ) -> SubUser:
-        body: dict[str, Any] = {
-            "proxy_password": proxy_password,
-            "is_traffic_limited": is_traffic_limited,
-        }
-        if traffic_limit is not None:
-            body["traffic_limit"] = traffic_limit
-        if name is not None:
-            body["name"] = name
-        if notes is not None:
-            body["notes"] = notes
-        if sub_user_group_id is not None:
-            body["sub_user_group_id"] = sub_user_group_id
+        """Create a sub-user.
 
-        data = await self._client.request("POST", "/sub-users", json=body)
-        return SubUser.from_dict(data)
-
-    async def get(self, id: str) -> SubUser:
-        data = await self._client.request("GET", f"/sub-users/{id}")
-        return SubUser.from_dict(data)
+        ``proxy_password``: 9-40 letters and digits. ``traffic_limit``: the cap in bytes,
+        reserved from your balance; ``0`` creates a sub-user that cannot pass traffic.
+        """
+        if traffic_limit is None:
+            raise TypeError("traffic_limit is required in bytes")
+        body = compact(
+            proxy_password=proxy_password,
+            traffic_limit=as_bytes("traffic_limit", traffic_limit),
+            name=name,
+            notes=notes,
+            sub_user_group_id=sub_user_group_id,
+            twofa_code=twofa_code,
+        )
+        return await self._send(Req("POST", "/sub-users", to_model(SubUser.from_dict), json=body))
 
     async def update(
         self,
-        id: str,
+        uuid: str,
         *,
         proxy_password: str | None = None,
-        is_traffic_limited: bool | None = None,
-        traffic_limit: str | None = None,
+        traffic_limit: int | None = None,
         name: str | None = None,
         notes: str | None = None,
+        sub_user_group_id: str | None = None,
+        twofa_code: str | None = None,
     ) -> SubUser:
-        body: dict[str, Any] = {}
-        if proxy_password is not None:
-            body["proxy_password"] = proxy_password
-        if is_traffic_limited is not None:
-            body["is_traffic_limited"] = is_traffic_limited
-        if traffic_limit is not None:
-            body["traffic_limit"] = traffic_limit
-        if name is not None:
-            body["name"] = name
-        if notes is not None:
-            body["notes"] = notes
+        """Change a sub-user. Only the arguments you pass are sent.
 
-        data = await self._client.request("PUT", f"/sub-users/{id}", json=body)
-        return SubUser.from_dict(data)
-
-    async def delete(self, id: str) -> None:
-        await self._client.request("DELETE", f"/sub-users/{id}")
-
-    async def reset_usage(self, ids: list[str]) -> ResetUsageResponse:
-        data = await self._client.request("POST", "/sub-users/reset/usage", json={"ids": ids})
-        return ResetUsageResponse.from_dict(data)
-
-    async def bulk_delete(self, ids: list[str]) -> BulkDeleteResponse:
-        data = await self._client.request("POST", "/sub-users/bulk-delete", json={"ids": ids})
-        return BulkDeleteResponse.from_dict(data)
-
-    async def bulk_move_to_group(self, ids: list[str], group_id: str | None = None) -> Any:
-        return await self._client.request(
-            "POST", "/sub-users/bulk-move-to-group", json={"ids": ids, "group_id": group_id}
+        A ``traffic_limit`` below the traffic already used is refused (422).
+        """
+        body = compact(
+            uuid=uuid,
+            proxy_password=proxy_password,
+            traffic_limit=as_bytes("traffic_limit", traffic_limit),
+            name=name,
+            notes=notes,
+            sub_user_group_id=sub_user_group_id,
+            twofa_code=twofa_code,
         )
+        return await self._send(Req("PUT", f"/sub-users/{seg(uuid)}", to_model(SubUser.from_dict), json=body))
+
+    async def delete(self, uuid: str, *, twofa_code: str | None = None) -> Any:
+        """Delete a sub-user; its unused cap goes back to your balance."""
+        return await self._send(
+            Req("DELETE", f"/sub-users/{seg(uuid)}", json=compact(uuid=uuid, twofa_code=twofa_code))
+        )
+
+    async def reset_usage(self, ids: list[str]) -> list[SubUser]:
+        """Zero ``used_traffic`` on the given sub-users (uuids)."""
+        return await self._send(Req("POST", "/sub-users/reset-usage", _sub_users, json={"ids": ids}))
+
+    async def bulk_delete(self, ids: list[str], *, twofa_code: str | None = None) -> BulkDeleteResponse:
+        """Delete several sub-users; the result lists which uuids were deleted, skipped or failed."""
+        body = compact(ids=ids, twofa_code=twofa_code)
+        return await self._send(
+            Req("POST", "/sub-users/bulk-delete", to_model(BulkDeleteResponse.from_dict), json=body)
+        )
+
+    async def bulk_move_to_group(self, ids: list[str], sub_user_group_id: str | None) -> list[SubUser]:
+        """Move sub-users into a group, or out of any group with ``sub_user_group_id=None``."""
+        body = {"ids": ids, "sub_user_group_id": sub_user_group_id}
+        return await self._send(Req("POST", "/sub-users/bulk-move-to-group", _sub_users, json=body))

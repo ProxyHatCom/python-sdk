@@ -1,97 +1,97 @@
-import httpx
+import warnings
+
 import pytest
 
+import proxyhat
 from proxyhat import (
     AuthenticationError,
+    ConflictError,
+    ForbiddenError,
     NotFoundError,
-    PermissionError,
-    ProxyHat,
+    PaymentRequiredError,
     ProxyHatError,
-    RateLimitError,
     ValidationError,
 )
-from proxyhat.errors import APIError
 
 
-class TestErrorHandling:
-    def test_authentication_error(self, client: ProxyHat, mock_api):
-        mock_api.get("/auth/user").mock(
-            return_value=httpx.Response(
-                401,
-                json={"success": False, "description": "Unauthorized"},
-            )
-        )
-        with pytest.raises(AuthenticationError) as exc_info:
-            client.auth.user()
-        assert exc_info.value.status_code == 401
-        assert "Unauthorized" in exc_info.value.message
+def test_401(client, mock_api):
+    mock_api.get("/profile/preferences").respond(401, json={"message": "Unauthenticated."})
+    with pytest.raises(AuthenticationError) as exc:
+        client.profile.get_preferences()
+    assert exc.value.message == "Unauthenticated."
 
-    def test_permission_error(self, client: ProxyHat, mock_api):
-        mock_api.get("/auth/user").mock(
-            return_value=httpx.Response(
-                403,
-                json={"success": False, "description": "Forbidden"},
-            )
-        )
-        with pytest.raises(PermissionError) as exc_info:
-            client.auth.user()
-        assert exc_info.value.status_code == 403
 
-    def test_not_found_error(self, client: ProxyHat, mock_api):
-        mock_api.get("/sub-users/nonexistent").mock(
-            return_value=httpx.Response(
-                404,
-                json={"success": False, "description": "Not Found"},
-            )
-        )
-        with pytest.raises(NotFoundError) as exc_info:
-            client.sub_users.get("nonexistent")
-        assert exc_info.value.status_code == 404
+def test_422_laravel_shape(client, mock_api):
+    mock_api.post("/sub-user-groups").respond(
+        422, json={"message": "The name field is required.", "errors": {"name": ["The name field is required."]}}
+    )
+    with pytest.raises(ValidationError) as exc:
+        client.sub_user_groups.create(name="")
+    assert exc.value.errors == {"name": ["The name field is required."]}
+    assert exc.value.code is None
 
-    def test_validation_error(self, client: ProxyHat, mock_api):
-        mock_api.post("/sub-users").mock(
-            return_value=httpx.Response(
-                422,
-                json={
-                    "success": False,
-                    "description": "Validation Error",
-                    "errors": {"name": ["Name is required"]},
-                },
-            )
-        )
-        with pytest.raises(ValidationError) as exc_info:
-            client.sub_users.create(proxy_password="test")
-        assert exc_info.value.status_code == 422
-        assert exc_info.value.errors == {"name": ["Name is required"]}
 
-    def test_rate_limit_error(self, client: ProxyHat, mock_api):
-        mock_api.get("/sub-users").mock(
-            return_value=httpx.Response(
-                429,
-                json={"success": False, "description": "Rate Limited"},
-                headers={"retry-after": "30"},
-            )
-        )
-        with pytest.raises(RateLimitError) as exc_info:
-            client.sub_users.list()
-        assert exc_info.value.status_code == 429
-        assert exc_info.value.retry_after == 30
+def test_422_envelope_shape_with_code(client, mock_api):
+    mock_api.post("/payments").respond(
+        422,
+        json={"success": False, "code": "TRAFFIC_PURCHASE_BLOCKED", "message": "Purchases are paused"},
+    )
+    with pytest.raises(ValidationError) as exc:
+        client.payments.create(gate="card", type="regular", plan_id="p1")
+    assert exc.value.code == "TRAFFIC_PURCHASE_BLOCKED"
+    assert exc.value.message == "Purchases are paused"
 
-    def test_api_error(self, client: ProxyHat, mock_api):
-        mock_api.get("/sub-users").mock(
-            return_value=httpx.Response(
-                500,
-                json={"success": False, "description": "Internal Server Error"},
-            )
-        )
-        with pytest.raises(APIError) as exc_info:
-            client.sub_users.list()
-        assert exc_info.value.status_code == 500
 
-    def test_error_hierarchy(self):
-        assert issubclass(AuthenticationError, ProxyHatError)
-        assert issubclass(PermissionError, ProxyHatError)
-        assert issubclass(NotFoundError, ProxyHatError)
-        assert issubclass(ValidationError, ProxyHatError)
-        assert issubclass(RateLimitError, ProxyHatError)
-        assert issubclass(APIError, ProxyHatError)
+def test_403_requires_2fa(client, mock_api):
+    mock_api.delete("/sub-users/u1").respond(403, json={"message": "2FA code required", "requires_2fa": True})
+    with pytest.raises(ForbiddenError) as exc:
+        client.sub_users.delete("u1")
+    assert exc.value.requires_2fa is True
+
+
+def test_reseller_code_value_and_payload(client, mock_api):
+    mock_api.post("/reseller/orders").respond(
+        402,
+        json={
+            "success": False,
+            "message": "Insufficient balance",
+            "errors": {"balance": "insufficient_balance"},
+            "payload": {"required": "10.00", "balance": "2.00"},
+        },
+    )
+    with pytest.raises(PaymentRequiredError) as exc:
+        client.reseller.orders.create("plan-1")
+    assert exc.value.code == "insufficient_balance"
+    assert exc.value.payload == {"required": "10.00", "balance": "2.00"}
+
+
+def test_409_conflict(client, mock_api):
+    mock_api.post("/reseller/orders").respond(409, json={"errors": {"plan": "out_of_stock"}})
+    with pytest.raises(ConflictError) as exc:
+        client.reseller.orders.create("plan-1")
+    assert exc.value.code == "out_of_stock"
+
+
+def test_group_get_not_found(client, mock_api):
+    mock_api.get("/sub-user-groups").respond(200, json={"success": True, "payload": [{"id": 1, "name": "a"}]})
+    assert client.sub_user_groups.get(1).name == "a"
+    with pytest.raises(NotFoundError):
+        client.sub_user_groups.get(2)
+
+
+def test_all_errors_share_base():
+    for cls in (AuthenticationError, ForbiddenError, ValidationError, proxyhat.RateLimitError):
+        assert issubclass(cls, ProxyHatError)
+
+
+def test_permission_error_alias_warns():
+    with warnings.catch_warnings(record=True) as caught:
+        warnings.simplefilter("always")
+        alias = proxyhat.PermissionError
+        from proxyhat import errors
+
+        alias2 = errors.PermissionError
+    assert alias is ForbiddenError and alias2 is ForbiddenError
+    assert any(issubclass(w.category, DeprecationWarning) for w in caught)
+    with pytest.warns(DeprecationWarning):
+        assert proxyhat.PermissionError is not PermissionError  # the builtin is untouched

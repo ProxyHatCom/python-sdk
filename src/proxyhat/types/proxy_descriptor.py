@@ -1,12 +1,12 @@
 from __future__ import annotations
 
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from typing import Any
 
 
 @dataclass
 class ProxyDescriptor:
-    """Server-built connection descriptor (POST /v1/proxy-descriptors)."""
+    """Server-built connection descriptor (``POST /v1/proxy-descriptors``)."""
 
     provider_id: str
     sub_user_uuid: str
@@ -15,8 +15,12 @@ class ProxyDescriptor:
     host: str
     port: int
     username: str
-    password: str
-    url: str
+    password: str = field(repr=False)
+    url: str = field(repr=False)
+    host_http: str | None = None
+    host_socks5: str | None = None
+    ttl_effective_seconds: int | None = None
+    raw: dict[str, Any] = field(default_factory=dict, repr=False)
 
     @classmethod
     def from_dict(cls, data: dict[str, Any]) -> ProxyDescriptor:
@@ -26,8 +30,12 @@ class ProxyDescriptor:
             protocol=data.get("protocol", ""),
             filter=data.get("filter", ""),
             host=data.get("host", ""),
-            port=data.get("port", 0),
+            port=int(data.get("port") or 0),
             username=data.get("username", ""),
             password=data.get("password", ""),
             url=data.get("url", ""),
+            host_http=data.get("host_http"),
+            host_socks5=data.get("host_socks5"),
+            ttl_effective_seconds=data.get("ttl_effective_seconds"),
+            raw=data,
         )
