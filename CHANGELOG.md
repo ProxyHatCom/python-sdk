@@ -7,6 +7,17 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.5.0] - 2026-12-19
+
+### Added
+
+- `proxyhat.forwarder`: a local proxy on `127.0.0.1` with no password that adds the gateway credentials.
+  Point Chromium at it instead of giving the browser library your proxy password: Playwright and CDP
+  `Fetch.authRequired` auth hang on Google and YouTube (microsoft/playwright#40194), a forwarder does not.
+  `LocalForwarder` for your own code, `acquire_local_proxy` / `release_local_proxy` (one forwarder per login,
+  reference-counted) for integrations, and `local_forwarder_enabled()` for the `PROXYHAT_LOCAL_FORWARDER=0`
+  opt-out. HTTP and SOCKS5 gateways, standard library only.
+
 ## [0.4.0] - 2026-12-16
 
 ### Added
