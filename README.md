@@ -213,6 +213,47 @@ build_connection_url(username="user-abc", password="secret", country="gb", mode=
   the SDK skips unusable accounts and takes the first usable one.
 - The server can build the same thing for you: `client.proxy_descriptors.create(...)` (below).
 
+### Browsers: the local forwarder
+
+Chromium hangs on Google and YouTube when the browser library answers the proxy's login request
+itself: Playwright's `proxy={"server", "username", "password"}`, nodriver, or any CDP
+`Fetch.authRequired` handler. These sites send an HTTP/2 `ACCEPT_CH` frame. Chromium restarts the
+request, and the restarted request waits forever ([microsoft/playwright#40194](https://github.com/microsoft/playwright/issues/40194),
+closed upstream as not planned). Other sites work, so the hang is easy to miss.
+
+`proxyhat.forwarder` runs a proxy on `127.0.0.1` with no password that adds your gateway
+credentials on the way out. The browser never sees a login request, so it never hangs:
+
+```python
+from playwright.sync_api import sync_playwright
+from proxyhat.forwarder import LocalForwarder
+
+url = client.connection_url(country="us")  # or build_connection_url(...)
+with LocalForwarder(url) as fwd, sync_playwright() as p:
+    browser = p.chromium.launch(proxy={"server": fwd.server})  # http://127.0.0.1:<port>
+    page = browser.new_page()
+    page.goto("https://www.google.com/")
+```
+
+- `LocalForwarder(server, username=None, password=None)` takes the gateway URL with credentials, or
+  the server and credentials apart. HTTP (`:8080`) and SOCKS5 (`socks5://`/`socks5h://`, `:1080`)
+  gateways both work; the browser always talks plain HTTP proxy to the forwarder.
+- It starts at once and runs on one background thread shared by all forwarders in the process, so
+  it keeps serving the browser while your code is busy. `close()` (or leaving the `with` /
+  `async with` block) stops it and drops its open connections.
+- `acquire_local_proxy(server, username, password)` returns the forwarder URL for a login and
+  reuses one forwarder per login; `release_local_proxy(url)` drops one reference and stops it at
+  zero. Integrations such as `crawl4ai-proxyhat` use these.
+- On HTTPS, gateway refusals reach the browser as the same status (`402` out of traffic, `407` wrong
+  password), with no body.
+- **No password on the forwarder**: while it runs, any process on this machine can send traffic
+  through it, billed to you. Don't run it on a shared host or a shared CI runner.
+- **It listens on `127.0.0.1` only**: a browser on another machine or in another container can't
+  reach it. Integrations skip the forwarder when `PROXYHAT_LOCAL_FORWARDER=0`
+  (`proxyhat.forwarder.local_forwarder_enabled()` reads it).
+- Puppeteer's `page.authenticate`, selenium-proxyhat's extension, proxy-chain and HTTP clients
+  such as httpx and requests are not affected and need no forwarder.
+
 ## Resources
 
 All examples use `client = ProxyHat()`. List methods return a `ListResult` — a plain `list` with
