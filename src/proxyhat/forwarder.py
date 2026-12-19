@@ -32,6 +32,7 @@ import ipaddress
 import os
 import struct
 import threading
+import weakref
 from dataclasses import dataclass
 from urllib.parse import unquote, urlsplit
 
@@ -43,6 +44,7 @@ __all__ = [
 ]
 
 _CONNECT_TIMEOUT = 30.0
+_FLUSH_TIMEOUT = 30.0  # to hand the last buffered bytes to a slow reader
 _HOP_BY_HOP = {b"proxy-authorization", b"proxy-connection", b"connection", b"keep-alive"}
 
 
@@ -121,6 +123,22 @@ class _Runtime:
     def run(self, coro, timeout: float | None = None):  # type: ignore[no-untyped-def]
         return asyncio.run_coroutine_threadsafe(coro, self.loop).result(timeout)
 
+    def start_server(self, coro, timeout: float):  # type: ignore[no-untyped-def]
+        """Like :meth:`run`, but a server that starts after the caller gave up is closed."""
+        fut = asyncio.run_coroutine_threadsafe(coro, self.loop)
+        try:
+            return fut.result(timeout)
+        except BaseException:
+            fut.cancel()
+            loop = self.loop
+
+            def _discard(f) -> None:  # type: ignore[no-untyped-def]
+                if not f.cancelled() and f.exception() is None:
+                    loop.call_soon_threadsafe(f.result().close)
+
+            fut.add_done_callback(_discard)
+            raise
+
 
 class LocalForwarder:
     """A forwarder on ``127.0.0.1``; give ``server`` to the browser instead of the gateway.
@@ -135,8 +153,10 @@ class LocalForwarder:
         self._runtime = _Runtime.get()
         self._tasks: set[asyncio.Task[None]] = set()
         self._writers: set[asyncio.StreamWriter] = set()
-        self._server: asyncio.base_events.Server | None = self._runtime.run(self._start(), 10)
+        self._closing = False
+        self._server: asyncio.base_events.Server | None = self._runtime.start_server(self._start(), 10)
         self.port: int = self._server.sockets[0].getsockname()[1]
+        _live.add(self)
 
     @property
     def server(self) -> str:
@@ -156,6 +176,26 @@ class LocalForwarder:
         with contextlib.suppress(Exception):
             self._runtime.run(self._stop(server), 10)
 
+    def _drop_inherited_sockets(self) -> None:
+        # In a fork() child: the sockets are copies of the parent's. Point each descriptor
+        # at /dev/null, so the parent's close() reaches the peer (FIN, port released) while
+        # the child lives, and a later close of the stale socket objects hits nothing.
+        server, self._server = self._server, None
+        if server is None:
+            return
+        socks = list(server.sockets)
+        for w in list(self._writers):
+            with contextlib.suppress(Exception):
+                socks.append(w.transport.get_extra_info("socket"))
+        null = os.open(os.devnull, os.O_RDWR)
+        try:
+            for sock in socks:
+                with contextlib.suppress(Exception):
+                    if sock is not None and sock.fileno() >= 0:
+                        os.dup2(null, sock.fileno())
+        finally:
+            os.close(null)
+
     def __enter__(self) -> LocalForwarder:
         return self
 
@@ -174,6 +214,7 @@ class LocalForwarder:
         return await asyncio.start_server(self._on_client, "127.0.0.1", 0)
 
     async def _stop(self, server: asyncio.base_events.Server) -> None:
+        self._closing = True  # a connection accepted but not yet handled is dropped on start
         server.close()
         for w in list(self._writers):
             w.transport.abort()
@@ -184,6 +225,9 @@ class LocalForwarder:
             await asyncio.wait_for(server.wait_closed(), 5)
 
     async def _on_client(self, reader: asyncio.StreamReader, writer: asyncio.StreamWriter) -> None:
+        if self._closing:
+            writer.transport.abort()
+            return
         task = asyncio.current_task()
         if task is not None:
             self._tasks.add(task)
@@ -208,6 +252,12 @@ class LocalForwarder:
                 # closes after one response (Connection: close), which ends the exchange.
                 upload = asyncio.ensure_future(_pipe(reader, up_writer))
                 try:
+                    response_head = await _read_head(up_reader)
+                    if response_head is None:
+                        raise _UpstreamRefusedError(_response(b"502 Bad Gateway"))
+                    # The browser must not send a second request here: it would go upstream
+                    # as raw bytes, without auth, to a connection that is already closing.
+                    writer.write(_closing_head(response_head))
                     await _pipe(up_reader, writer)
                 finally:
                     upload.cancel()
@@ -216,12 +266,23 @@ class LocalForwarder:
         except (OSError, asyncio.IncompleteReadError, asyncio.TimeoutError, ValueError):
             await _answer(writer, _response(b"502 Bad Gateway"))
         finally:
-            for w in (writer, up_writer):
-                if w is not None:
+            writers = [w for w in (writer, up_writer) if w is not None]
+            try:
+                # close() sends what is still buffered (drain() leaves up to the high-water
+                # mark queued); abort() would throw the end of a response away.
+                for w in writers:
+                    w.close()
+                with contextlib.suppress(Exception):
+                    await asyncio.wait_for(
+                        asyncio.gather(*(w.wait_closed() for w in writers), return_exceptions=True),
+                        _FLUSH_TIMEOUT,
+                    )
+            finally:
+                for w in writers:
                     self._writers.discard(w)
                     w.transport.abort()
-            if task is not None:
-                self._tasks.discard(task)
+                if task is not None:
+                    self._tasks.discard(task)
 
     async def _open_tunnel(self, host: str, port: int) -> tuple[asyncio.StreamReader, asyncio.StreamWriter]:
         up = self._up
@@ -284,6 +345,16 @@ async def _read_head(reader: asyncio.StreamReader) -> bytes | None:
         raise
     except asyncio.LimitOverrunError:
         raise ValueError("request head too large") from None
+
+
+def _closing_head(head: bytes) -> bytes:
+    """A response head with its hop-by-hop headers replaced by ``Connection: close``."""
+    lines = head[:-4].split(b"\r\n")
+    status = lines[0].split(b" ", 2)
+    if len(status) > 1 and status[1].startswith(b"1"):
+        return head  # 1xx: an interim response, the final one follows
+    kept = [ln for ln in lines[1:] if ln and ln.split(b":", 1)[0].strip().lower() not in _HOP_BY_HOP]
+    return b"\r\n".join([lines[0], *kept, b"Connection: close"]) + b"\r\n\r\n"
 
 
 def _split_head(head: bytes) -> tuple[bytes, bytes, list[bytes]]:
@@ -353,6 +424,7 @@ async def _pipe(src: asyncio.StreamReader, dst: asyncio.StreamWriter) -> None:
 # -- shared forwarders, for integrations that hand out proxy settings ------------
 
 _shared_lock = threading.Lock()
+_live: weakref.WeakSet[LocalForwarder] = weakref.WeakSet()
 _shared: dict[_Upstream, tuple[LocalForwarder, int]] = {}
 
 
@@ -389,6 +461,10 @@ def release_local_proxy(local_server: str) -> None:
 
 def _after_fork_in_child() -> None:
     global _shared_lock
+    for fwd in list(_live):
+        with contextlib.suppress(Exception):
+            fwd._drop_inherited_sockets()
+    _live.clear()
     _Runtime._forget()
     _shared_lock = threading.Lock()
     _shared.clear()
