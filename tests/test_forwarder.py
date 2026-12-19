@@ -5,8 +5,12 @@ from __future__ import annotations
 import asyncio
 import base64
 import contextlib
+import os
+import signal
 import socket
 import struct
+import time
+import warnings
 
 import pytest
 
@@ -288,6 +292,86 @@ async def test_plain_https_url_is_rejected():
             w.close()
     assert response.startswith(b"HTTP/1.1 400")
     assert up.heads == []
+
+
+async def test_plain_response_tells_the_browser_the_connection_closes():
+    async def gateway(r: asyncio.StreamReader, w: asyncio.StreamWriter) -> None:
+        await r.readuntil(b"\r\n\r\n")
+        w.write(b"HTTP/1.1 200 OK\r\nContent-Length: 2\r\nConnection: keep-alive\r\nKeep-Alive: timeout=5\r\n\r\nok")
+        await w.drain()
+        w.close()
+
+    server = await asyncio.start_server(gateway, "127.0.0.1", 0)
+    port = server.sockets[0].getsockname()[1]
+    try:
+        with LocalForwarder(f"http://127.0.0.1:{port}", USER, PASSWORD) as fwd:
+            r, w = await asyncio.open_connection("127.0.0.1", fwd.port)
+            w.write(b"GET http://example.com/ HTTP/1.1\r\nHost: example.com\r\n\r\n")
+            await w.drain()
+            response = await asyncio.wait_for(r.read(), 5)
+            w.close()
+    finally:
+        server.close()
+    head, _, body = response.partition(b"\r\n\r\n")
+    assert body == b"ok"
+    assert head.split(b"\r\n") == [b"HTTP/1.1 200 OK", b"Content-Length: 2", b"Connection: close"]
+
+
+async def test_slow_reader_gets_the_whole_plain_response():
+    payload = bytes(range(256)) * (16 * 1024)  # 4 MiB
+    head = f"HTTP/1.1 200 OK\r\nContent-Length: {len(payload)}\r\n\r\n".encode()
+
+    async def gateway(r: asyncio.StreamReader, w: asyncio.StreamWriter) -> None:
+        await r.readuntil(b"\r\n\r\n")
+        w.write(head + payload)
+        await w.drain()
+        w.close()
+
+    server = await asyncio.start_server(gateway, "127.0.0.1", 0)
+    port = server.sockets[0].getsockname()[1]
+    try:
+        with LocalForwarder(f"http://127.0.0.1:{port}", USER, PASSWORD) as fwd:
+            # Small kernel buffers (accepted sockets inherit the listener's), so the end of
+            # the response waits in the forwarder's own write buffer when the upstream closes.
+            fwd._server.sockets[0].setsockopt(socket.SOL_SOCKET, socket.SO_SNDBUF, 4096)  # type: ignore[union-attr]
+            sock = socket.socket()
+            sock.setsockopt(socket.SOL_SOCKET, socket.SO_RCVBUF, 4096)
+            sock.setblocking(False)
+            await asyncio.get_running_loop().sock_connect(sock, ("127.0.0.1", fwd.port))
+            r, w = await asyncio.open_connection(sock=sock, limit=4096)
+            w.write(b"GET http://example.com/big HTTP/1.1\r\nHost: example.com\r\n\r\n")
+            await w.drain()
+            await asyncio.wait_for(r.readuntil(b"\r\n\r\n"), 5)
+            got = bytearray()
+            while chunk := await asyncio.wait_for(r.read(16384), 10):
+                got += chunk
+                await asyncio.sleep(0.001)
+            w.close()
+    finally:
+        server.close()
+    assert len(got) == len(payload) and got == payload
+
+
+@pytest.mark.skipif(not hasattr(os, "fork"), reason="needs fork()")
+async def test_fork_child_does_not_keep_the_parents_sockets_open():
+    async with Origin() as origin, HttpUpstream() as up:
+        fwd = LocalForwarder(f"http://127.0.0.1:{up.port}", USER, PASSWORD)
+        _, r, w = await _connect_via(fwd, f"127.0.0.1:{origin.port}")
+        with warnings.catch_warnings():
+            warnings.simplefilter("ignore", DeprecationWarning)  # "multi-threaded, use of fork()"
+            pid = os.fork()
+        if pid == 0:  # the child only waits; its copies of the sockets must not matter
+            time.sleep(30)
+            os._exit(0)
+        try:
+            await asyncio.get_running_loop().run_in_executor(None, fwd.close)
+            assert await asyncio.wait_for(r.read(), 3) == b""  # FIN reached the client
+            with pytest.raises(OSError):
+                await asyncio.open_connection("127.0.0.1", fwd.port)
+        finally:
+            os.kill(pid, signal.SIGKILL)
+            os.waitpid(pid, 0)
+            w.close()
 
 
 async def test_close_drops_open_tunnels_and_stops_listening():
