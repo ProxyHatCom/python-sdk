@@ -294,10 +294,12 @@ async def test_plain_https_url_is_rejected():
     assert up.heads == []
 
 
-async def test_plain_response_tells_the_browser_the_connection_closes():
+async def _plain_get_via(reply: bytes) -> bytes:
+    """Send one plain-HTTP GET through a forwarder whose gateway answers ``reply`` and closes."""
+
     async def gateway(r: asyncio.StreamReader, w: asyncio.StreamWriter) -> None:
         await r.readuntil(b"\r\n\r\n")
-        w.write(b"HTTP/1.1 200 OK\r\nContent-Length: 2\r\nConnection: keep-alive\r\nKeep-Alive: timeout=5\r\n\r\nok")
+        w.write(reply)
         await w.drain()
         w.close()
 
@@ -312,9 +314,31 @@ async def test_plain_response_tells_the_browser_the_connection_closes():
             w.close()
     finally:
         server.close()
-    head, _, body = response.partition(b"\r\n\r\n")
-    assert body == b"ok"
-    assert head.split(b"\r\n") == [b"HTTP/1.1 200 OK", b"Content-Length: 2", b"Connection: close"]
+    return response
+
+
+async def test_plain_response_tells_the_browser_the_connection_closes():
+    response = await _plain_get_via(
+        b"HTTP/1.1 200 OK\r\nContent-Length: 2\r\nConnection: keep-alive\r\nKeep-Alive: timeout=5\r\n\r\nok"
+    )
+    assert response == b"HTTP/1.1 200 OK\r\nContent-Length: 2\r\nConnection: close\r\n\r\nok"
+
+
+async def test_interim_responses_pass_and_the_final_one_closes():
+    response = await _plain_get_via(
+        b"HTTP/1.1 103 Early Hints\r\nLink: </a.css>; rel=preload\r\n\r\n"
+        b"HTTP/1.1 200 OK\r\nContent-Length: 2\r\nConnection: keep-alive\r\n\r\nok"
+    )
+    assert response == (
+        b"HTTP/1.1 103 Early Hints\r\nLink: </a.css>; rel=preload\r\n\r\n"
+        b"HTTP/1.1 200 OK\r\nContent-Length: 2\r\nConnection: close\r\n\r\nok"
+    )
+
+
+async def test_large_response_head_is_forwarded():
+    cookies = b"".join(b"Set-Cookie: c%d=%s\r\n" % (i, b"x" * 1000) for i in range(100))  # ~100 KB
+    response = await _plain_get_via(b"HTTP/1.1 200 OK\r\n" + cookies + b"Content-Length: 2\r\n\r\nok")
+    assert response.startswith(b"HTTP/1.1 200 OK\r\n" + cookies) and response.endswith(b"\r\n\r\nok")
 
 
 async def test_slow_reader_gets_the_whole_plain_response():

@@ -44,6 +44,7 @@ __all__ = [
 ]
 
 _CONNECT_TIMEOUT = 30.0
+_UPSTREAM_LIMIT = 256 * 1024  # response heads up to Chromium's own limit
 _FLUSH_TIMEOUT = 30.0  # to hand the last buffered bytes to a slow reader
 _HOP_BY_HOP = {b"proxy-authorization", b"proxy-connection", b"connection", b"keep-alive"}
 
@@ -129,7 +130,7 @@ class _Runtime:
         try:
             return fut.result(timeout)
         except BaseException:
-            fut.cancel()
+            # No cancel(): it can lose a server that is created but not yet handed over.
             loop = self.loop
 
             def _discard(f) -> None:  # type: ignore[no-untyped-def]
@@ -192,7 +193,7 @@ class LocalForwarder:
             for sock in socks:
                 with contextlib.suppress(Exception):
                     if sock is not None and sock.fileno() >= 0:
-                        os.dup2(null, sock.fileno())
+                        os.dup2(null, sock.fileno(), inheritable=False)
         finally:
             os.close(null)
 
@@ -252,12 +253,7 @@ class LocalForwarder:
                 # closes after one response (Connection: close), which ends the exchange.
                 upload = asyncio.ensure_future(_pipe(reader, up_writer))
                 try:
-                    response_head = await _read_head(up_reader)
-                    if response_head is None:
-                        raise _UpstreamRefusedError(_response(b"502 Bad Gateway"))
-                    # The browser must not send a second request here: it would go upstream
-                    # as raw bytes, without auth, to a connection that is already closing.
-                    writer.write(_closing_head(response_head))
+                    await _relay_closing_head(up_reader, writer)
                     await _pipe(up_reader, writer)
                 finally:
                     upload.cancel()
@@ -286,7 +282,7 @@ class LocalForwarder:
 
     async def _open_tunnel(self, host: str, port: int) -> tuple[asyncio.StreamReader, asyncio.StreamWriter]:
         up = self._up
-        r, w = await asyncio.wait_for(asyncio.open_connection(up.host, up.port), _CONNECT_TIMEOUT)
+        r, w = await _dial(up)
         try:
             if up.scheme == "socks5":
                 await asyncio.wait_for(_socks5_connect(r, w, up, host, port), _CONNECT_TIMEOUT)
@@ -323,10 +319,15 @@ class LocalForwarder:
             path = (url.path or "/") + (f"?{url.query}" if url.query else "")
             w.write(method + b" " + path.encode("latin-1") + b" HTTP/1.1\r\n" + tail)
         else:
-            r, w = await asyncio.wait_for(asyncio.open_connection(up.host, up.port), _CONNECT_TIMEOUT)
+            r, w = await _dial(up)
             w.write(method + b" " + target + b" HTTP/1.1\r\n" + up.basic_auth() + tail)
         await w.drain()
         return r, w
+
+
+async def _dial(up: _Upstream) -> tuple[asyncio.StreamReader, asyncio.StreamWriter]:
+    connect = asyncio.open_connection(up.host, up.port, limit=_UPSTREAM_LIMIT)
+    return await asyncio.wait_for(connect, _CONNECT_TIMEOUT)
 
 
 async def _answer(writer: asyncio.StreamWriter, response: bytes) -> None:
@@ -347,14 +348,27 @@ async def _read_head(reader: asyncio.StreamReader) -> bytes | None:
         raise ValueError("request head too large") from None
 
 
-def _closing_head(head: bytes) -> bytes:
-    """A response head with its hop-by-hop headers replaced by ``Connection: close``."""
-    lines = head[:-4].split(b"\r\n")
-    status = lines[0].split(b" ", 2)
-    if len(status) > 1 and status[1].startswith(b"1"):
-        return head  # 1xx: an interim response, the final one follows
+async def _relay_closing_head(up_reader: asyncio.StreamReader, writer: asyncio.StreamWriter) -> None:
+    """Pass interim (1xx) heads through, then the final head with ``Connection: close``.
+
+    The browser must not send a second request on this connection: it would go upstream as
+    raw bytes, without auth, to a connection that is already closing.
+    """
+    while True:
+        head = await _read_head(up_reader)
+        if head is None:
+            raise _UpstreamRefusedError(_response(b"502 Bad Gateway"))
+        lines = head[:-4].split(b"\r\n")
+        status = lines[0].split(b" ", 2)
+        code = status[1] if len(status) > 1 else b""
+        if code == b"101" or not code.startswith(b"1"):
+            break
+        writer.write(head)  # 100 Continue, 103 Early Hints: the final response follows
+    if code == b"101":
+        writer.write(head)  # switching protocols: the connection is no longer HTTP
+        return
     kept = [ln for ln in lines[1:] if ln and ln.split(b":", 1)[0].strip().lower() not in _HOP_BY_HOP]
-    return b"\r\n".join([lines[0], *kept, b"Connection: close"]) + b"\r\n\r\n"
+    writer.write(b"\r\n".join([lines[0], *kept, b"Connection: close"]) + b"\r\n\r\n")
 
 
 def _split_head(head: bytes) -> tuple[bytes, bytes, list[bytes]]:
